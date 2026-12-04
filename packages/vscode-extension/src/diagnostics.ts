@@ -4,7 +4,11 @@ import type {
 	DiagnosticSeverity,
 } from "@pfdsl/core";
 import * as vscode from "vscode";
-import { analyzeDocument, dropAnalyzeCache, LANGUAGE_ID } from "./analyze.js";
+import {
+	diagnosticsForDocument,
+	dropAnalyzeCache,
+	LANGUAGE_ID,
+} from "./analyze.js";
 import { coreRangeToVscode } from "./diagnostics-logic.js";
 
 export const SEVERITY_MAP: Record<
@@ -37,8 +41,7 @@ function refreshDiagnostics(
 	collection: vscode.DiagnosticCollection,
 ): void {
 	if (doc.languageId !== LANGUAGE_ID) return;
-	const { diagnostics } = analyzeDocument(doc);
-	collection.set(doc.uri, diagnostics.map(toVscodeDiagnostic));
+	collection.set(doc.uri, diagnosticsForDocument(doc).map(toVscodeDiagnostic));
 }
 
 export function registerDiagnostics(

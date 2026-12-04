@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { analyze } from "@pfdsl/core";
 import { exportDot } from "@pfdsl/graphviz-exporter";
 import { describe, expect, it } from "vitest";
-import { resolveEffectiveFrontmatterForUri } from "./analyze.js";
+import {
+	diagnosticsForDocument,
+	resolveEffectiveFrontmatterForUri,
+} from "./analyze.js";
 
 describe("resolveEffectiveFrontmatterForUri", () => {
 	it("uses edited locals and extends before and after saving, including a new file", () => {
@@ -90,6 +93,32 @@ describe("resolveEffectiveFrontmatterForUri", () => {
 				fm,
 			);
 			expect(eff).toBe(fm);
+		} finally {
+			rmSync(d, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("fileDiagnosticsForDocument (#1616)", () => {
+	it("reports an unreadable extends preset as V026 and clears it once the preset exists", () => {
+		const d = mkdtempSync(join(tmpdir(), "pfdsl-1616-"));
+		try {
+			const path = join(d, "main.pfdsl");
+			const text = "---\nextends: preset.yaml\n---\na >> p -> b\n";
+			let version = 1;
+			const doc = {
+				uri: { scheme: "file", fsPath: path, toString: () => path },
+				get version() {
+					return version;
+				},
+				getText: () => text,
+			} as unknown as Parameters<typeof diagnosticsForDocument>[0];
+			expect(diagnosticsForDocument(doc).map((x) => x.code)).toContain("V026");
+			writeFileSync(join(d, "preset.yaml"), "statusStyles: {}\n");
+			version++;
+			expect(diagnosticsForDocument(doc).map((x) => x.code)).not.toContain(
+				"V026",
+			);
 		} finally {
 			rmSync(d, { recursive: true, force: true });
 		}
