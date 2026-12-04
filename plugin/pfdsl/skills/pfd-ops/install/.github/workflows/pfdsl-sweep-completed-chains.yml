@@ -92,7 +92,7 @@ jobs:
         id: detect-workspace
         if: steps.sweep-gate.outputs.enabled == 'true'
         run: |
-          if [ -f pnpm-workspace.yaml ] && [ -f packages/cli/package.json ]; then
+          if [ -f pnpm-workspace.yaml ] && [ "$(node -p "require('./packages/cli/package.json').name" 2>/dev/null)" = "@pfdsl/cli" ]; then
             echo "in_workspace=true" >> "$GITHUB_OUTPUT"
           else
             echo "in_workspace=false" >> "$GITHUB_OUTPUT"

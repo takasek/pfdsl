@@ -30,7 +30,7 @@ f04752e611c9e44812b44ba4c91450983cf093ff8f4c0c741fbd6c9b86867c54  skills/pfd-kno
 
 8199cf6cf6228a1e4fff570cc8c9ada058194533e4d20eb1f8f0fdc29dab250b  skills/pfd-ops/SKILL.md
 
-ef74afd1cfbc71111d0e6740b13dbe6ce16ac8dd953617a5d263643f38e602a0  skills/pfd-ops/install/.github/workflows/pfdsl-sweep-completed-chains.yml
+b33128da865b716c1c3753c8bea5a65d2f2f9a1f13e984b4106ea21b81994f19  skills/pfd-ops/install/.github/workflows/pfdsl-sweep-completed-chains.yml
 
 e83206552bba078b73811b1fcebfecdf442b0c62aa7f6c9c1138dd3a3f20fd59  skills/pfd-ops/install/scripts/pfdsl/audit-issues-flow.mjs
 
@@ -54,7 +54,7 @@ f4cec2445f10cde6e900c6f46dd192048d5a794b8f36e7aeeca5f925a17bfa33  skills/pfd-ops
 
 1e5a4bd4e622bfae32b3f86d9832eee5c4f18602618035ee6dc50ac021fd138c  skills/pfd-ops/install/scripts/pfdsl/lib/yaml-require.mjs
 
-eef482bd28f051b3e2429f0ddb39fd2736a386383610f4a0fa054d4ab7f6ce6b  skills/pfd-ops/install/scripts/pfdsl/sweep-completed-chains.mjs
+c8507f5fd4482ff29f4c9e38cdcff27b9842cb211204286ad159f25a8f35c065  skills/pfd-ops/install/scripts/pfdsl/sweep-completed-chains.mjs
 
 5d626dbefa393fc3794b8c4558cc9f6323cc210fef89057d24e51e28b5d6cc7d  skills/pfd-ops/references/architecture.md
 

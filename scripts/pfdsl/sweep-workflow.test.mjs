@@ -294,7 +294,10 @@ for (const shape of ["no-package", "no-package-manager", "workspace"]) {
 					"packages: [packages/*]\n",
 				);
 				mkdirSync(join(dir, "packages/cli"), { recursive: true });
-				writeFileSync(join(dir, "packages/cli/package.json"), "{}");
+				writeFileSync(
+					join(dir, "packages/cli/package.json"),
+					JSON.stringify({ name: "@pfdsl/cli" }),
+				);
 			}
 			writeConfig(dir, ENABLED_CONFIG);
 			const outputs = {};
