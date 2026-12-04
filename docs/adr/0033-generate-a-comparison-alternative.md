@@ -1,6 +1,6 @@
 # ADR-0033: 作業項目が列挙する案の集合を設計空間とみなさない
 
-- Status: Accepted
+- Status: Accepted、Superseded in part by [ADR-0054](0054-change-size-proportionate-to-observed-failure.md)（「大がかり」を一律に却下理由として無効とした部分。結果として残る仕組みの維持費による却下を認める）
 - Date: 2026-07-26
 
 ## Context
