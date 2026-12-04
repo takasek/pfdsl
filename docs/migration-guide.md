@@ -371,6 +371,8 @@ A Codex plugin has no bundle manifest, so its record has no `bundleHash`.
 Once recorded, later runs say nothing while the plugin matches the record.
 A newer plugin prints the range of this guide to read, which is the cue to migrate and record again.
 A plugin older than the record is told to update, and `--deploy` and `--record-migration` are refused with exit 3 until it does, so an old `install/` cannot roll back files a newer release placed.
+This refusal needs a plugin that reads the record, so it starts with v0.2.0: a v0.1.0 or older copy still deploys its own files without checking.
+If you run such a copy by mistake, run `check-install-sync.mjs` from the current plugin, which reports the rolled-back files, then run it again with `--deploy` to restore them.
 If `.pfdsl/config.json` is not valid JSON or has a malformed `appliedMigration`, the run fails naming the file instead of ignoring it.
 
 Verify by running `check-install-sync.mjs` again: it prints no migration notice.
