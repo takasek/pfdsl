@@ -8,6 +8,8 @@ on:
     branches: [main]
     paths:
       - '.pfdsl/**/*.pfdsl'
+      - '.pfdsl/**/*.yaml'
+      - '.pfdsl/**/*.yml'
   workflow_dispatch:
     inputs:
       mode:
