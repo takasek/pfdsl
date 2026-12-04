@@ -231,6 +231,14 @@ describe("formatManagedIssueAdvisory", () => {
 		assert.match(advisory, /roadmap\.pfdsl/);
 	});
 
+	it("points at the process location the audit reads", () => {
+		const advisory = formatManagedIssueAdvisory(
+			payload({ command: "gh issue create --title x --label flow:managed" }),
+		);
+		assert.ok(advisory.includes(`location: ${CREATED_URL}`), advisory);
+		assert.doesNotMatch(advisory, /matching artifact/);
+	});
+
 	it("is undefined for an exempt issue", () => {
 		assert.equal(
 			formatManagedIssueAdvisory(
