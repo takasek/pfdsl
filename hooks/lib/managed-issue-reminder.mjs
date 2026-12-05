@@ -207,25 +207,29 @@ export function createsManagedIssue(command) {
 	return true;
 }
 
-export function createdIssueNumber(toolResponse) {
+function createdIssueMatch(toolResponse) {
 	const text =
 		typeof toolResponse === "string"
 			? toolResponse
 			: [toolResponse?.stdout, toolResponse?.output]
 					.filter((part) => typeof part === "string")
 					.join("\n");
-	const match = CREATED_ISSUE_URL.exec(text ?? "");
-	return match ? match[1] : null;
+	return CREATED_ISSUE_URL.exec(text ?? "");
+}
+
+export function createdIssueNumber(toolResponse) {
+	return createdIssueMatch(toolResponse)?.[1] ?? null;
 }
 
 export function formatManagedIssueAdvisory(payload) {
 	if (payload?.tool_name !== "Bash") return undefined;
 	if (!createsManagedIssue(payload?.tool_input?.command)) return undefined;
-	const number = createdIssueNumber(payload?.tool_response);
-	if (!number) return undefined;
+	const match = createdIssueMatch(payload?.tool_response);
+	if (!match) return undefined;
+	const [url, number] = match;
 	return (
-		`note: issue #${number} is labelled flow:managed, so it needs a matching artifact in .pfdsl/roadmap.pfdsl ` +
-		"in this same cycle (see workflow.pfdsl's file_issues description for what the artifact carries). " +
+		`note: issue #${number} is labelled flow:managed, so .pfdsl/roadmap.pfdsl needs a process with ` +
+		`\`location: ${url}\` and its edges in this same cycle (see workflow.pfdsl's file_issues description). ` +
 		"audit-issues-flow.mjs only reports a missing entry at the next gate-check, when the cycle's context is gone."
 	);
 }
