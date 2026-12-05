@@ -64,6 +64,16 @@ export function preparePreviewForDocument(doc: vscode.TextDocument) {
 	);
 }
 
+/** Problems entries: the document's own diagnostics plus unreadable-dependency V026 from the preview's closure (#1616). */
+export function diagnosticsForDocument(doc: vscode.TextDocument) {
+	const { diagnostics } = analyzeDocument(doc);
+	if (doc.uri.scheme !== "file") return diagnostics;
+	const unreadable = preparePreviewForDocument(doc).presetDiagnostics.filter(
+		(d) => d.code === "V026" && d.file === undefined,
+	);
+	return [...diagnostics, ...unreadable];
+}
+
 export function clearAnalyzeCache(): void {
 	cache.clear();
 }

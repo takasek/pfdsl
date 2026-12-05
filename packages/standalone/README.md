@@ -54,6 +54,7 @@ The browser check requires an installed Chrome and checks Chromium only; native 
 Rust/Cargo, the OS development libraries, and Node/pnpm are developer build requirements.
 They are separate from the eventual installation requirements for distributed users.
 The macOS CI job compiles an Apple Silicon app, runs native unit tests, and briefly starts the bundled executable to check native startup and exit-guard installation.
+It then runs the native PDF and PNG export test against the sample corpus.
 The startup smoke does not certify GUI, IME, or Quit interaction.
 
 ## Editing PFDSL

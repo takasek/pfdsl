@@ -4,7 +4,7 @@
 // Usage: node scripts/pfdsl/sweep-completed-chains.mjs <file> [--write]
 
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -60,10 +60,21 @@ try {
 
 // An explicit override must resolve on its own; never silently fall back.
 // Use package JavaScript, not the pnpm .bin shell wrapper, with node.
+// An adopter's own packages/cli is not ours: only trust it by package name.
+function isOwnCliWorkspace() {
+	try {
+		const manifest = resolve(root, "packages/cli/package.json");
+		return JSON.parse(readFileSync(manifest, "utf8")).name === "@pfdsl/cli";
+	} catch {
+		return false;
+	}
+}
 const candidates = process.env.PFDSL_CLI
 	? [process.env.PFDSL_CLI]
 	: [
-			resolve(root, "packages/cli/dist/cli.js"),
+			...(isOwnCliWorkspace()
+				? [resolve(root, "packages/cli/dist/cli.js")]
+				: []),
 			resolve(root, "node_modules/@pfdsl/cli/dist/cli.js"),
 		];
 const cli = candidates.find((path) => existsSync(path));

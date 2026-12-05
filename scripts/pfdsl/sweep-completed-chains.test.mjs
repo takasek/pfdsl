@@ -201,6 +201,25 @@ describe("deployed sweep adapter adoption", () => {
 	}
 });
 
+describe("sweep-completed-chains: CLI candidate identity (#1620)", () => {
+	it("skips an adopter's own packages/cli whose package name is not @pfdsl/cli", () => {
+		mkdirSync(join(dir, "packages/cli/dist"), { recursive: true });
+		writeFileSync(
+			join(dir, "packages/cli/package.json"),
+			'{"name":"adopter-cli"}',
+		);
+		writeFileSync(join(dir, "packages/cli/dist/cli.js"), "process.exit(23);");
+		mkdirSync(join(dir, "node_modules/@pfdsl/cli/dist"), { recursive: true });
+		writeFileSync(
+			join(dir, "node_modules/@pfdsl/cli/dist/cli.js"),
+			"process.exit(24);",
+		);
+		writeFileSync(join(dir, "roadmap.pfdsl"), "");
+		const result = runSweep(["roadmap.pfdsl"], { PFDSL_CLI: undefined });
+		assert.equal(result.status, 24, result.stdout + result.stderr);
+	});
+});
+
 describe("deployed sweep checkout boundary", () => {
 	for (const kind of [
 		"absolute",

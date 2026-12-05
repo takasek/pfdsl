@@ -1,13 +1,5 @@
-import { spawn } from "node:child_process";
-import {
-	closeSync,
-	openSync,
-	readFileSync,
-	realpathSync,
-	statSync,
-	unlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -92,7 +84,6 @@ async function runTests(config, cwd) {
 	let stdout = "";
 	let stderr = "";
 	let runError;
-	let unsafeToRestore = false;
 	let stopping = false;
 	const stop = (message) => {
 		if (stopping) return;
@@ -104,7 +95,6 @@ async function runTests(config, cwd) {
 			if (child.pid) process.kill(-child.pid, "SIGKILL");
 		} catch (error) {
 			if (error.code !== "ESRCH") {
-				unsafeToRestore = true;
 				runError = error;
 				child.kill("SIGKILL");
 			}
@@ -155,9 +145,30 @@ async function runTests(config, cwd) {
 	} catch (error) {
 		result.error = error.message;
 		result.stderr = stderr;
-		if (unsafeToRestore) result.unsafeToRestore = true;
 	}
 	return result;
+}
+
+function requireCleanGit(target, cwd) {
+	const git = (...args) =>
+		execFileSync("git", [...args, "--", target], {
+			cwd,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+		});
+	let dirty;
+	try {
+		git("ls-files", "--error-unmatch");
+		dirty = git("status", "--porcelain").trim();
+	} catch {
+		throw new Error(
+			`Target must be tracked by git with no uncommitted changes: ${target}`,
+		);
+	}
+	if (dirty)
+		throw new Error(
+			`Target must be tracked by git with no uncommitted changes: ${target}`,
+		);
 }
 
 function inventory(run) {
@@ -169,8 +180,10 @@ function inventory(run) {
 /**
  * Check one literal mutation in an isolated working directory.
  * Status/exit: detected/0, error/1, baseline-failed/2, ineffective/3.
- * Paths are cwd-relative or absolute within cwd. Recovery bytes stay beside
- * the target until restoration succeeds; another run's backup is never removed.
+ * Paths are cwd-relative or absolute within cwd. The target must be tracked by
+ * git with no uncommitted changes; the original bytes are held in memory and
+ * restored unless the target was edited independently during the run, and
+ * `git checkout -- <target>` recovers a failed restore.
  */
 export async function checkMutation(input, { cwd = process.cwd() } = {}) {
 	const evidence = {};
@@ -179,8 +192,6 @@ export async function checkMutation(input, { cwd = process.cwd() } = {}) {
 	let config;
 	let original;
 	let mutated;
-	let backup;
-	let ownedBackup = false;
 	let mutationStarted = false;
 	const conclude = (state, detail) => {
 		status = state;
@@ -189,6 +200,7 @@ export async function checkMutation(input, { cwd = process.cwd() } = {}) {
 	try {
 		cwd = realpathSync(cwd);
 		config = normalize(input, cwd);
+		requireCleanGit(config.target, cwd);
 		original = readFileSync(config.target);
 		const source = original.toString("utf8");
 		if (!Buffer.from(source).equals(original))
@@ -207,14 +219,6 @@ export async function checkMutation(input, { cwd = process.cwd() } = {}) {
 			};
 		}
 		mutated = Buffer.from(source.replace(config.from, () => config.to));
-		backup = `${config.target}.mutation-check-backup`;
-		const fd = openSync(backup, "wx", 0o600);
-		try {
-			writeFileSync(fd, original);
-			ownedBackup = true;
-		} finally {
-			closeSync(fd);
-		}
 		evidence.baseline = await runTests(config, cwd);
 		if (evidence.baseline.error) {
 			conclude("error", "Baseline test execution failed");
@@ -277,48 +281,47 @@ export async function checkMutation(input, { cwd = process.cwd() } = {}) {
 	} catch (error) {
 		conclude("error", error.message);
 	}
-	if (ownedBackup) {
+	// Only our own bytes may be overwritten: an edit saved during the run is
+	// kept, and git still holds the original.
+	let editedDuringRun = false;
+	if (mutationStarted) {
 		try {
-			if (Object.values(evidence).some((run) => run.unsafeToRestore))
-				throw new Error(
-					"Test workers may still be running; original bytes retained in backup",
-				);
 			const current = readFileSync(config.target);
+			editedDuringRun = !current.equals(mutated) && !current.equals(original);
+		} catch {}
+	}
+	if (editedDuringRun) {
+		conclude(
+			"error",
+			`Target changed independently during the run and was left as is; compare it with the original using: git diff -- ${config.target}`,
+		);
+	} else if (mutationStarted) {
+		try {
+			writeFileSync(config.target, original);
+			if (!readFileSync(config.target).equals(original))
+				throw new Error("Restored bytes do not match the original");
+			evidence.restored = await runTests(config, cwd);
 			if (
-				!current.equals(original) &&
-				!(mutationStarted && current.equals(mutated))
+				!evidence.restored.success ||
+				evidence.restored.error ||
+				JSON.stringify(inventory(evidence.restored)) !==
+					JSON.stringify(inventory(evidence.baseline))
 			) {
-				throw new Error(
-					"Target changed independently; original bytes retained in backup",
+				conclude(
+					"error",
+					"Restored test execution is not the original green baseline",
 				);
 			}
-			if (mutationStarted) {
-				writeFileSync(config.target, original);
-				if (!readFileSync(config.target).equals(original))
-					throw new Error("Restored bytes do not match the original");
-				evidence.restored = await runTests(config, cwd);
-				if (evidence.restored.unsafeToRestore)
-					throw new Error(
-						"Restored test workers may still be running; original bytes retained in backup",
-					);
-				if (
-					!evidence.restored.success ||
-					evidence.restored.error ||
-					JSON.stringify(inventory(evidence.restored)) !==
-						JSON.stringify(inventory(evidence.baseline))
-				) {
-					conclude(
-						"error",
-						"Restored test execution is not the original green baseline",
-					);
-				}
-				if (!readFileSync(config.target).equals(original))
-					throw new Error("Target changed during restored test execution");
-			}
-			unlinkSync(backup);
+			if (!readFileSync(config.target).equals(original))
+				conclude(
+					"error",
+					`Target changed during restored test execution and was left as is; compare it with the original using: git diff -- ${config.target}`,
+				);
 		} catch (error) {
-			conclude("error", error.message);
-			evidence.backup = backup;
+			conclude(
+				"error",
+				`${error.message}; recover with: git checkout -- ${config.target}`,
+			);
 		}
 	}
 	return { status, exitCode: exitCodes[status], reason, ...evidence };

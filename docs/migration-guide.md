@@ -34,7 +34,7 @@ The harness installs and updates the pfdsl plugin. Only repositories that use th
 1. Record the current CLI, plugin bundle, backend choice, sweep setting and local changes to deployed files. If the roadmap companion and the intended backend disagree, resolve the choice with the owner.
 2. For an existing GitHub Issues adopter, add `"githubIssues": {"enabled": true}` to the existing `.pfdsl/config.json` before updating. Preserve other keys, including the separate `sweepCompletedChains.enabled` switch.
 3. Update the CLI, plugin and deployed adapter together. Run the target plugin’s install-sync check and normal `--deploy`, reconcile skipped local edits, verify the YAML dependency and run the first issue audit and a sweep preview. Confirm the managed-issue notification and intended workflow setting, including the repository host on GitHub Enterprise.
-4. File-based and unconfigured repositories can omit the key. If a legacy sweep workflow remains, disable its old sweep switch **before** updating. Review local edits and remove obsolete workflow files, audit callers and deployed scripts through the repository’s normal review process.
+4. File-based and unconfigured repositories can omit the key. If a legacy sweep workflow remains, disable its old sweep switch **before** updating. Review local edits and remove obsolete workflow files, audit callers, deployed scripts and the deploy manifest `.claude/pfd-ops-install-manifest.json` through the repository’s normal review process.
 5. Record the applied migration after verification. If interrupted, suspend automatic sweeps, restore the previous CLI, plugin, deployed files and config together, verify the old audit and preview, then restore the previous sweep setting.
 
 ### Use the CLI for completed-chain pruning
@@ -371,6 +371,11 @@ A Codex plugin has no bundle manifest, so its record has no `bundleHash`.
 Once recorded, later runs say nothing while the plugin matches the record.
 A newer plugin prints the range of this guide to read, which is the cue to migrate and record again.
 A plugin older than the record is told to update, and `--deploy` and `--record-migration` are refused with exit 3 until it does, so an old `install/` cannot roll back files a newer release placed.
+This refusal needs a plugin that reads the record, so it starts with v0.2.0: a v0.1.0 or older copy still deploys its own files without checking, and so does a copy outside an installed plugin, whose version is unknown.
+Before running a copy, read the `version` in the `.claude-plugin/plugin.json` or `.codex-plugin/plugin.json` of the plugin directory that contains its `skills/` directory; a copy with no such file is not inside an installed plugin.
+If you run an old copy by mistake in a repository that deploys the GitHub Issues backend files, run `check-install-sync.mjs` from the current plugin, which reports the rolled-back files, then run it again with `--deploy` to restore them.
+Files you had edited locally are reported as skipped and kept, so review those differences before and after the deploy.
+In a repository that does not use the GitHub Issues preset, an old copy may place those files instead; remove them as step 4 of “Declare the GitHub Issues adapter before updating” describes, rather than deploying the current plugin.
 If `.pfdsl/config.json` is not valid JSON or has a malformed `appliedMigration`, the run fails naming the file instead of ignoring it.
 
 Verify by running `check-install-sync.mjs` again: it prints no migration notice.

@@ -85,14 +85,15 @@ jobs:
           node-version: 24
 
       # This same template file ships to adopting repos (pfd-ops's install/
-      # mirror), which have no packages/cli of their own — the check below is
-      # what tells this repo's own CI run apart from theirs at runtime, since
-      # both run off one committed workflow file.
+      # mirror). An adopting repo may have a packages/cli of its own, so the
+      # check below also requires that package to be @pfdsl/cli: that is what
+      # tells this repo's own CI run apart from theirs at runtime, since both
+      # run off one committed workflow file.
       - name: Detect this repo's own pfdsl workspace
         id: detect-workspace
         if: steps.sweep-gate.outputs.enabled == 'true'
         run: |
-          if [ -f pnpm-workspace.yaml ] && [ -f packages/cli/package.json ]; then
+          if [ -f pnpm-workspace.yaml ] && [ "$(node -p "require('./packages/cli/package.json').name" 2>/dev/null)" = "@pfdsl/cli" ]; then
             echo "in_workspace=true" >> "$GITHUB_OUTPUT"
           else
             echo "in_workspace=false" >> "$GITHUB_OUTPUT"
@@ -117,8 +118,8 @@ jobs:
             echo "description=this repo's own from-source build of \`@pfdsl/cli@${version}\`, the same build the rest of this repo's CI uses"
           } >> "$GITHUB_OUTPUT"
 
-      # In an adopting repo: no packages/cli to build, so fall back to the
-      # last published release, same as before.
+      # In an adopting repo: no @pfdsl/cli workspace to build, so fall back
+      # to the last published release, same as before.
       - name: Install the published @pfdsl/cli
         if: steps.sweep-gate.outputs.enabled == 'true' && steps.detect-workspace.outputs.in_workspace != 'true'
         id: install-cli
@@ -145,7 +146,7 @@ jobs:
       - name: Create short-lived App token to open the PR
         id: app-token
         if: steps.sweep-gate.outputs.enabled == 'true' && (vars.REPO_AUTOMATION_APP_CLIENT_ID != '' || vars.PFDSL_SWEEP_APP_CLIENT_ID != '')
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.REPO_AUTOMATION_APP_CLIENT_ID || vars.PFDSL_SWEEP_APP_CLIENT_ID }}
           private-key: ${{ vars.REPO_AUTOMATION_APP_CLIENT_ID != '' && secrets.REPO_AUTOMATION_APP_PRIVATE_KEY || vars.REPO_AUTOMATION_APP_CLIENT_ID == '' && secrets.PFDSL_SWEEP_APP_PRIVATE_KEY }}
