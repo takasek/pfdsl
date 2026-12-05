@@ -8,6 +8,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -1028,6 +1029,35 @@ describe("CLI output", () => {
 			result.stderr,
 			/--force was split into --overwrite-local-edits and --delete-edited-orphans/,
 		);
+	});
+
+	it("refuses check and --deploy without writing when the source install/ is missing, and recovers once it is restored (#1615)", () => {
+		const skillRoot = join(tmp, "skill-cli-missing-source");
+		const targetRoot = join(tmp, "target-cli-missing-source");
+		writeFile(join(skillRoot, "install"), "a.txt", "canonical-a");
+		mkdirSync(targetRoot, { recursive: true });
+		enableGithubIssues(targetRoot);
+		assert.equal(runCli(skillRoot, targetRoot, ["--deploy"]).status, 0);
+		const manifestPath = join(
+			targetRoot,
+			".claude/pfd-ops-install-manifest.json",
+		);
+		const managedBefore = readFileSync(join(targetRoot, "a.txt"));
+		const manifestBefore = readFileSync(manifestPath);
+
+		const stash = join(tmp, "install-stash");
+		renameSync(join(skillRoot, "install"), stash);
+		const refused = runCli(skillRoot, targetRoot, ["--deploy"]);
+		assert.notEqual(refused.status, 0);
+		assert.match(refused.stderr, /install/);
+		const checked = runCli(skillRoot, targetRoot);
+		assert.notEqual(checked.status, 0);
+		assert.match(checked.stderr, /missing or empty/);
+		assert.deepEqual(readFileSync(join(targetRoot, "a.txt")), managedBefore);
+		assert.deepEqual(readFileSync(manifestPath), manifestBefore);
+
+		renameSync(stash, join(skillRoot, "install"));
+		assert.equal(runCli(skillRoot, targetRoot, ["--deploy"]).status, 0);
 	});
 });
 

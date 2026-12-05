@@ -67,6 +67,19 @@ export function listInstallFiles(installDir) {
 	return results.sort();
 }
 
+// listInstallFiles reads "no install/" as "no files", which deployInstall would
+// then treat as "canonical dropped everything" and delete every managed file
+// (#1615). Refuse before anything is written.
+function listInstallFilesOrThrow(installDir) {
+	const files = listInstallFiles(installDir);
+	if (files.length === 0) {
+		throw new Error(
+			`The source install directory ${installDir} is missing or empty; restore the complete distribution and run again.`,
+		);
+	}
+	return files;
+}
+
 // Used only for values that must persist across runs (the deploy manifest) —
 // a plain byte comparison can't be used there since the canonical file it
 // would compare against may no longer exist by the time of a later check.
@@ -314,7 +327,7 @@ export function classifyTarget(skillRoot, targetRoot) {
  */
 export function checkInstallSync(skillRoot, targetRoot) {
 	const installDir = resolve(skillRoot, "install");
-	const files = listInstallFiles(installDir);
+	const files = listInstallFilesOrThrow(installDir);
 	const results = files.map((rel) => {
 		const targetPath = join(targetRoot, rel);
 		if (!existsSync(targetPath)) {
@@ -373,7 +386,7 @@ export function deployInstall(
 	{ overwriteLocalEdits = false, deleteEditedOrphans = false } = {},
 ) {
 	const installDir = resolve(skillRoot, "install");
-	const files = listInstallFiles(installDir);
+	const files = listInstallFilesOrThrow(installDir);
 	const copied = [];
 	const skipped = [];
 	const previousEntries = readManifest(targetRoot);
@@ -1032,5 +1045,8 @@ if (
 	process.argv[1] &&
 	fileURLToPath(import.meta.url) === realpathSync(process.argv[1])
 ) {
-	main();
+	main().catch((e) => {
+		console.error(e instanceof Error ? e.message : String(e));
+		process.exitCode = 1;
+	});
 }
