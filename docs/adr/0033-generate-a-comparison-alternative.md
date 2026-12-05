@@ -1,6 +1,6 @@
 # ADR-0033: 作業項目が列挙する案の集合を設計空間とみなさない
 
-- Status: Accepted
+- Status: Accepted、Superseded in part by [ADR-0054](0054-change-size-proportionate-to-observed-failure.md)（Decision 2 のうち、却下理由を外部制約か所有者に限った部分。変更の手間を無効とする語彙制限は維持し、最小案と比べた維持費による却下を加えた）
 - Date: 2026-07-26
 
 ## Context
