@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	createIssuePfd,
 	diagramHtml,
@@ -245,6 +247,8 @@ test("publish refuses an invalid model and a model that would break the fence", 
 	await assert.rejects(tool.publish(file), /P007/);
 	writeFileSync(file, original.replace(MODEL, `${MODEL}# \`\`\`\n\`\`\`\n`));
 	await assert.rejects(tool.publish(file), /fence/);
+	writeFileSync(file, original.replace(MODEL, `${MODEL}   \`\`\`\n`));
+	await assert.rejects(tool.publish(file), /four spaces/);
 	writeFileSync(file, MODEL);
 	await assert.rejects(tool.publish(file), /pull/);
 	assert.equal(github.writes.length, writes);
@@ -283,4 +287,17 @@ test("status tells stale, missing, failed and invalid-source apart", async () =>
 	github.artifacts.delete(2);
 	assert.equal((await tool.status(7)).state, "missing");
 	await assert.rejects(setup().tool.status(9), /no PFD source/);
+});
+
+test("a malformed option is a usage error", () => {
+	const script = fileURLToPath(new URL("./issue-pfd.mjs", import.meta.url));
+	for (const args of [
+		["pull", "1", "--out"],
+		["status", "1", "--nope"],
+	]) {
+		const run = spawnSync(process.execPath, [script, ...args], {
+			encoding: "utf8",
+		});
+		assert.equal(run.status, 2, args.join(" "));
+	}
 });

@@ -196,9 +196,9 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 		return found;
 	}
 	function check(model) {
-		if (/^```/m.test(model))
+		if (/^ {0,3}```/m.test(model))
 			throw new IssuePfdError(
-				"A model line starts with ``` and would end the source fence; indent or reword it",
+				"A model line starts with ``` (after up to three spaces) and would end the source fence; indent it four spaces or reword it",
 			);
 		const result = cli(["check", "-", "--no-color"], model);
 		if (result.status !== 0)
@@ -387,7 +387,8 @@ Keeps one issue's PFD in GitHub issue artifacts: a source artifact with one
 \`\`\`pfdsl fence and a diagram artifact drawn from it.
 
 Commands:
-  create <issue> <file>      Post <file> as the issue's PFD source and draw its diagram
+  create <issue> <file>      Post <file> as the issue's PFD source, draw its diagram
+                             and append the origin line to <file> for publish
   pull <issue> --out <file>  Write the source's latest version to a new <file>
   publish <file>             Publish an edited pulled <file>, then redraw the diagram
   publish-diagram <issue>    Redraw the diagram from the source's latest version
@@ -447,7 +448,6 @@ if (isCliEntrypoint(import.meta.url, process.argv[1])) {
 	} catch (error) {
 		process.stderr.write(`${error.stderr || error.message}\n`);
 		process.exitCode =
-			error.exitCode ??
-			(error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? 2 : 1);
+			error.exitCode ?? (error.code?.startsWith("ERR_PARSE_ARGS_") ? 2 : 1);
 	}
 }
