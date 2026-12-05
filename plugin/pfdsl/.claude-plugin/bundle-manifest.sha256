@@ -10,9 +10,9 @@
 
 1591034b8322df5d9545f64fa8b15e2267b58eddb35da7e54a08c11bf6d7a67b  hooks/hooks.json
 
-f2a8796c6ba3eb051b5c566ef1bc91e28d7c7c43c1896f7c29eb3c0cd782464e  hooks/lib/managed-issue-reminder.mjs
+6aac2961c4fb9baa57ff318092aa95b2f4acb07bacdab8d7376f6b47ac378f3e  hooks/lib/managed-issue-reminder.mjs
 
-88951d50e27fa20895f26f8d8f4d8b9fb50095fb899693cd4ff8ab9bef90941e  hooks/lib/managed-issue-reminder.test.mjs
+3b4a18e696897e1552a37e45231743f3ad7f0596662577dafa4572aef4e1c7c9  hooks/lib/managed-issue-reminder.test.mjs
 
 ae6f8cfe03b3df98c89a4b46eb176609cbf2a7c311f0d36f42817eab337ffcf2  hooks/managed-issue-reminder-post-tool-use.mjs
 
@@ -30,7 +30,7 @@ f04752e611c9e44812b44ba4c91450983cf093ff8f4c0c741fbd6c9b86867c54  skills/pfd-kno
 
 8199cf6cf6228a1e4fff570cc8c9ada058194533e4d20eb1f8f0fdc29dab250b  skills/pfd-ops/SKILL.md
 
-4bcf9552f03fdd7423be6bcfcb45181aa38cef1cd03df06be66af52bd257a702  skills/pfd-ops/install/.github/workflows/pfdsl-sweep-completed-chains.yml
+853f6088e1329e6fcce6d84199ae4de945c3e664a7b271012cb027893444d72b  skills/pfd-ops/install/.github/workflows/pfdsl-sweep-completed-chains.yml
 
 e83206552bba078b73811b1fcebfecdf442b0c62aa7f6c9c1138dd3a3f20fd59  skills/pfd-ops/install/scripts/pfdsl/audit-issues-flow.mjs
 
@@ -88,7 +88,7 @@ c1328f9dcb946c35f7bba42306324d82929f7031fb52d459c3b2ee12fd904686  skills/pfd-ops
 
 b4d77004b809349060d2dfd071018fc903aa89dbb31bd9a050894a60cdea5b8b  skills/pfd-ops/references/work-cycle.md
 
-12fff0efbe4971f019163e5482212bc4b058e895710111f91946e7babe0fc76a  skills/pfd-ops/scripts/check-install-sync.mjs
+b61ab4dbd08e9c326a95e5ca2d64e7a01aacfdcc3d0670bf5954d25d110c6f1f  skills/pfd-ops/scripts/check-install-sync.mjs
 
 83f018479af1fdf6ce37d375858d1d5ea0c69a32e25469eae9f0f72d395df53d  skills/pfd-ops/scripts/collect-report-environment.mjs
 

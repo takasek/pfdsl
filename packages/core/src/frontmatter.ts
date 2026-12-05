@@ -9,6 +9,7 @@ import {
 	type Node,
 	parseDocument,
 	visit,
+	YAMLParseError,
 } from "yaml";
 import type { $ZodIssue } from "zod/v4/core";
 import en from "zod/v4/locales/en.js";
@@ -43,6 +44,15 @@ export function frontmatterNodeRanges(
 	);
 }
 
+function positionIn(source: string, offset: number) {
+	const before = source.slice(0, offset);
+	return {
+		line: before.split("\n").length,
+		column: offset - before.lastIndexOf("\n"),
+		offset,
+	};
+}
+
 /** Validate authored ID keys and declared field types, leaving extension metadata open. */
 function frontmatterTypeDiagnostics(
 	document: Document,
@@ -50,6 +60,7 @@ function frontmatterTypeDiagnostics(
 	source: string,
 	yamlOffset: number,
 ): Diagnostic[] {
+	const position = (offset: number) => positionIn(source, offset);
 	// Resolve aliases along the whole path, but locate errors at the first use
 	// site rather than at a shared anchor declaration.
 	function at(path: (string | number)[]) {
@@ -79,14 +90,6 @@ function frontmatterTypeDiagnostics(
 			}
 		}
 		return { node, alias };
-	}
-	function position(offset: number) {
-		const before = source.slice(0, offset);
-		return {
-			line: before.split("\n").length,
-			column: offset - before.lastIndexOf("\n"),
-			offset,
-		};
 	}
 	const diagnostics: Diagnostic[] = invalidIdKeys(document).map(
 		({ section, node }) => {
@@ -213,7 +216,7 @@ export function loadFrontmatterModel(
 	let frontmatter: Frontmatter | null = null;
 	let parsed: unknown = null;
 	let yamlValid = true;
-	const yamlDocument = parseDocument(yamlText);
+	const yamlDocument = parseDocument(yamlText, { prettyErrors: false });
 
 	try {
 		// Do not coerce invalid declaration keys or lose colliding entries.
@@ -222,14 +225,21 @@ export function loadFrontmatterModel(
 	} catch (e) {
 		yamlValid = false;
 		const msg = e instanceof Error ? e.message : String(e);
+		const yamlOffset = firstNl + 1;
+		const pos = e instanceof YAMLParseError ? e.pos : undefined;
+		const start = positionIn(
+			source,
+			yamlOffset + Math.min(pos?.[0] ?? 0, yamlText.length),
+		);
+		const end = positionIn(
+			source,
+			yamlOffset + Math.min(pos?.[1] ?? pos?.[0] ?? 0, yamlText.length),
+		);
 		diagnostics.push({
 			severity: "error",
 			code: "FM002",
 			message: `Invalid YAML in front matter: ${msg}`,
-			range: {
-				start: { line: 2, column: 1, offset: 4 },
-				end: { line: 2, column: 1, offset: 4 },
-			},
+			range: { start, end },
 		});
 	}
 
