@@ -371,8 +371,11 @@ A Codex plugin has no bundle manifest, so its record has no `bundleHash`.
 Once recorded, later runs say nothing while the plugin matches the record.
 A newer plugin prints the range of this guide to read, which is the cue to migrate and record again.
 A plugin older than the record is told to update, and `--deploy` and `--record-migration` are refused with exit 3 until it does, so an old `install/` cannot roll back files a newer release placed.
-This refusal needs a plugin that reads the record, so it starts with v0.2.0: a v0.1.0 or older copy still deploys its own files without checking.
-If you run such a copy by mistake, run `check-install-sync.mjs` from the current plugin, which reports the rolled-back files, then run it again with `--deploy` to restore them.
+This refusal needs a plugin that reads the record, so it starts with v0.2.0: a v0.1.0 or older copy still deploys its own files without checking, and so does a copy outside an installed plugin, whose version is unknown.
+Before running a copy, read the `version` in the `.claude-plugin/plugin.json` or `.codex-plugin/plugin.json` of the plugin directory that contains its `skills/` directory; a copy with no such file is not inside an installed plugin.
+If you run an old copy by mistake in a repository that deploys the GitHub Issues backend files, run `check-install-sync.mjs` from the current plugin, which reports the rolled-back files, then run it again with `--deploy` to restore them.
+Files you had edited locally are reported as skipped and kept, so review those differences before and after the deploy.
+In a repository that does not use the GitHub Issues preset, an old copy may place those files instead; remove them as step 4 of “Declare the GitHub Issues adapter before updating” describes, rather than deploying the current plugin.
 If `.pfdsl/config.json` is not valid JSON or has a malformed `appliedMigration`, the run fails naming the file instead of ignoring it.
 
 Verify by running `check-install-sync.mjs` again: it prints no migration notice.
