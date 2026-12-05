@@ -85,9 +85,10 @@ jobs:
           node-version: 24
 
       # This same template file ships to adopting repos (pfd-ops's install/
-      # mirror), which have no packages/cli of their own — the check below is
-      # what tells this repo's own CI run apart from theirs at runtime, since
-      # both run off one committed workflow file.
+      # mirror). An adopting repo may have a packages/cli of its own, so the
+      # check below also requires that package to be @pfdsl/cli: that is what
+      # tells this repo's own CI run apart from theirs at runtime, since both
+      # run off one committed workflow file.
       - name: Detect this repo's own pfdsl workspace
         id: detect-workspace
         if: steps.sweep-gate.outputs.enabled == 'true'
@@ -117,8 +118,8 @@ jobs:
             echo "description=this repo's own from-source build of \`@pfdsl/cli@${version}\`, the same build the rest of this repo's CI uses"
           } >> "$GITHUB_OUTPUT"
 
-      # In an adopting repo: no packages/cli to build, so fall back to the
-      # last published release, same as before.
+      # In an adopting repo: no @pfdsl/cli workspace to build, so fall back
+      # to the last published release, same as before.
       - name: Install the published @pfdsl/cli
         if: steps.sweep-gate.outputs.enabled == 'true' && steps.detect-workspace.outputs.in_workspace != 'true'
         id: install-cli
