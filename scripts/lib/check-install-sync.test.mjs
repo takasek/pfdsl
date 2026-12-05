@@ -1031,7 +1031,7 @@ describe("CLI output", () => {
 		);
 	});
 
-	it("refuses --deploy without writing when the source install/ is missing, and recovers once it is restored (#1615)", () => {
+	it("refuses check and --deploy without writing when the source install/ is missing, and recovers once it is restored (#1615)", () => {
 		const skillRoot = join(tmp, "skill-cli-missing-source");
 		const targetRoot = join(tmp, "target-cli-missing-source");
 		writeFile(join(skillRoot, "install"), "a.txt", "canonical-a");
@@ -1050,6 +1050,9 @@ describe("CLI output", () => {
 		const refused = runCli(skillRoot, targetRoot, ["--deploy"]);
 		assert.notEqual(refused.status, 0);
 		assert.match(refused.stderr, /install/);
+		const checked = runCli(skillRoot, targetRoot);
+		assert.notEqual(checked.status, 0);
+		assert.match(checked.stderr, /missing or empty/);
 		assert.deepEqual(readFileSync(join(targetRoot, "a.txt")), managedBefore);
 		assert.deepEqual(readFileSync(manifestPath), manifestBefore);
 
