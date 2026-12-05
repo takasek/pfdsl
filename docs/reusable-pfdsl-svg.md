@@ -32,6 +32,7 @@ on:
     paths:
       - '.pfdsl/**/*.pfdsl'
       - '.pfdsl/**/*.yaml'
+      - '.pfdsl/**/*.yml'
       - 'docs/process/**/*.pfdsl'
 
 permissions:
@@ -63,4 +64,4 @@ PR mode creates or updates a branch named `pfdsl-svg/<target-branch>` and opens 
 Direct mode pushes the generated commit to the target branch without creating a PR.
 The App token is created in the publish job, which does not build or run the renderer.
 Direct mode retries a rejected push if the selected PFD files have not changed; if they have changed, the workflow fails so they can be rendered again.
-The SVG commit does not trigger the sample caller because its push path filter includes only `.pfdsl` files.
+The SVG commit does not trigger the sample caller because its push path filter includes only `.pfdsl` and preset YAML files.
