@@ -239,6 +239,20 @@ test("dropping another test under mutation does not satisfy only-the-expected-te
 	assert.match(result.reason, /identities/);
 });
 
+test("an independent target edit during the run is kept, not overwritten", async (t) => {
+	const { cwd, config } = fixture(t, {
+		extra:
+			"it('edits file', () => { if (value === 'bad') writeFileSync('value.txt', 'independent edit'); });",
+	});
+	const result = await checkMutation(config, { cwd });
+	assert.equal(result.status, "error");
+	assert.match(result.reason, /changed independently.*git diff -- /);
+	assert.equal(
+		readFileSync(join(cwd, "value.txt"), "utf8"),
+		"independent edit",
+	);
+});
+
 test("replacement dollar sequences are literal text", async (t) => {
 	const { result } = await verify(t, {}, (config) => {
 		config.to = "$&";

@@ -182,7 +182,8 @@ function inventory(run) {
  * Status/exit: detected/0, error/1, baseline-failed/2, ineffective/3.
  * Paths are cwd-relative or absolute within cwd. The target must be tracked by
  * git with no uncommitted changes; the original bytes are held in memory and
- * restored on every path, and `git checkout -- <target>` recovers a failed run.
+ * restored unless the target was edited independently during the run, and
+ * `git checkout -- <target>` recovers a failed restore.
  */
 export async function checkMutation(input, { cwd = process.cwd() } = {}) {
 	const evidence = {};
@@ -280,7 +281,21 @@ export async function checkMutation(input, { cwd = process.cwd() } = {}) {
 	} catch (error) {
 		conclude("error", error.message);
 	}
+	// Only our own bytes may be overwritten: an edit saved during the run is
+	// kept, and git still holds the original.
+	let editedDuringRun = false;
 	if (mutationStarted) {
+		try {
+			const current = readFileSync(config.target);
+			editedDuringRun = !current.equals(mutated) && !current.equals(original);
+		} catch {}
+	}
+	if (editedDuringRun) {
+		conclude(
+			"error",
+			`Target changed independently during the run and was left as is; compare it with the original using: git diff -- ${config.target}`,
+		);
+	} else if (mutationStarted) {
 		try {
 			writeFileSync(config.target, original);
 			if (!readFileSync(config.target).equals(original))
