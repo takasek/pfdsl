@@ -1,6 +1,6 @@
 # Render PFD files as sibling SVGs
 
-The [render pfdsl svg workflow](../.github/workflows/render-pfdsl-svg.yml) runs automatically for changes to `.pfdsl/**/*.pfdsl` on this repository's `main` branch.
+The [render pfdsl svg workflow](../.github/workflows/render-pfdsl-svg.yml) runs automatically for changes to `.pfdsl/**/*.pfdsl` and YAML presets under `.pfdsl/` on this repository's `main` branch.
 After this workflow reaches the default branch, use **Actions → render pfdsl svg → Run workflow** to regenerate every tracked PFD file matching `paths`, including files whose PFD content has not changed.
 Select the branch containing the workflow in the Run workflow selector, then set `target-branch` to the branch containing the PFD files.
 Use `cli-ref` with a full commit SHA in PR mode to preview a specific renderer revision after a CLI update; direct mode uses the commit that defines this workflow.
@@ -21,6 +21,8 @@ Callers that want an Environment can set `publish-environment` to its name and c
 
 For another repository, add a caller workflow such as the following.
 The caller's `branches` and `paths` filters control when the workflow starts; the `target-branch` and `paths` inputs control which branch and PFD files it processes.
+Include files that a PFD reads through `extends`, such as YAML presets, in the caller's `paths` filter.
+A run started this way renders every PFD matching the `paths` input and commits only the SVGs that changed.
 
 ```yaml
 name: render pfdsl svg
@@ -29,6 +31,8 @@ on:
     branches: [main]
     paths:
       - '.pfdsl/**/*.pfdsl'
+      - '.pfdsl/**/*.yaml'
+      - '.pfdsl/**/*.yml'
       - 'docs/process/**/*.pfdsl'
 
 permissions:
@@ -60,4 +64,4 @@ PR mode creates or updates a branch named `pfdsl-svg/<target-branch>` and opens 
 Direct mode pushes the generated commit to the target branch without creating a PR.
 The App token is created in the publish job, which does not build or run the renderer.
 Direct mode retries a rejected push if the selected PFD files have not changed; if they have changed, the workflow fails so they can be rendered again.
-The SVG commit does not trigger the sample caller because its push path filter includes only `.pfdsl` files.
+The SVG commit does not trigger the sample caller because its push path filter includes only `.pfdsl` and preset YAML files.
