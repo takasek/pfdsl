@@ -10,9 +10,9 @@
 
 1591034b8322df5d9545f64fa8b15e2267b58eddb35da7e54a08c11bf6d7a67b  hooks/hooks.json
 
-f2a8796c6ba3eb051b5c566ef1bc91e28d7c7c43c1896f7c29eb3c0cd782464e  hooks/lib/managed-issue-reminder.mjs
+6aac2961c4fb9baa57ff318092aa95b2f4acb07bacdab8d7376f6b47ac378f3e  hooks/lib/managed-issue-reminder.mjs
 
-88951d50e27fa20895f26f8d8f4d8b9fb50095fb899693cd4ff8ab9bef90941e  hooks/lib/managed-issue-reminder.test.mjs
+3b4a18e696897e1552a37e45231743f3ad7f0596662577dafa4572aef4e1c7c9  hooks/lib/managed-issue-reminder.test.mjs
 
 ae6f8cfe03b3df98c89a4b46eb176609cbf2a7c311f0d36f42817eab337ffcf2  hooks/managed-issue-reminder-post-tool-use.mjs
 
