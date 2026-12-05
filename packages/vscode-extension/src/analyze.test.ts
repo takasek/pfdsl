@@ -99,7 +99,7 @@ describe("resolveEffectiveFrontmatterForUri", () => {
 	});
 });
 
-describe("fileDiagnosticsForDocument (#1616)", () => {
+describe("diagnosticsForDocument (#1616)", () => {
 	it("reports an unreadable extends preset as V026 and clears it once the preset exists", () => {
 		const d = mkdtempSync(join(tmpdir(), "pfdsl-1616-"));
 		try {
