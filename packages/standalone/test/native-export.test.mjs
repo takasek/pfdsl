@@ -119,7 +119,8 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 		assert.equal(result.pdfPages, 1);
 		assert.ok(Math.abs(result.pdfWidth - 481) <= 0.1, JSON.stringify(result));
 		assert.ok(Math.abs(result.pdfHeight - 361) <= 0.1, JSON.stringify(result));
-		assert.match(result.pdfText, /日本語の成果物/);
+		// macOS 15 maps some ideographs to Kangxi radicals in the PDF text layer (#1634, a known limitation).
+		assert.match(result.pdfText.normalize("NFKC"), /日本語の成果物/);
 		assert.equal(result.pngWidth, 641);
 		assert.equal(result.pngHeight, 481);
 		assert.ok(result.whiteCorner);
