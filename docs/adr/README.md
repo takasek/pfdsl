@@ -31,12 +31,13 @@ make check-adr
 
 ## 一覧
 
+- **ADR-0054** [変更の規模を観測した失敗に比例させる](0054-change-size-proportionate-to-observed-failure.md) — 起票は実際の失敗か通常の経路に限り、PR を止める指摘は回帰・差分が持ち込んだ誤り・目的の未達に限る。観測した失敗の再発を止める最小案を必ず候補に含め、それより多くの仕組みを残す案は維持費で却下してよい。検査・判定・lint の追加は同じ種類の実害の2回目から行う。データ損失とセキュリティは起票・指摘・閾値の制限から外し、最小案との比較は適用する
 - **ADR-0053** [仕様 ID の永続性を main の履歴から適用し、1つのブロックに1つの ID だけを許す](0053-spec-id-permanence-and-one-id-per-block.md) — 統合ブランチで付けた ID と main 側の ID が同じ節で衝突し、両方を残した統合が既存の検査を通った。永続性は ID が main の履歴に入った時点から掛け、1つのブロックに1つの ID だけを許し、ID を持つ節への節番号参照を lint で禁じる。ADR-0027 が決めていなかった条件を足し、tombstone に記録する対象を main の履歴に入った ID に限る部分を部分置換する。
 - **ADR-0052** [pfd-ops の `install/` をリポルートの正本から生成し、配布対象を明示的に列挙する](0052-install-generated-from-repo-root.md) — 手作業の複写を忘れて CI の一致検査が落ちた。リポルートを正本、`install/` を一方向の生成物とし、配布しないテストが同居するため配布対象は明示した一覧で決める。ADR-0016 の `install/` を編集の起点とする向きと、列挙しない方針を部分置換する。
 
 - **ADR-0051** [中核の境界を4条件の AND とし、判定前に規則を分割する](0051-conjunctive-boundary-test.md) — 意味論・判定と書込みの対象・中立性・名指しを全て必要条件とし、混合文は条件と例外を保って分割する。companion の構造的事実を定義し、process/run の対応は対象 PFD ファイルの識別情報とファイル内 process ID の組で運ぶ。ADR-0048 の契約1、D3 の運び手、構造的事実の未決事項を部分置換する。
 
-- **ADR-0050** [agent 操作の保護を減らし、検査と統合の層へ分担する](0050-simplify-agent-operation-protection.md) — ローカルの誤編集・stage の残余を受け入れ、操作・所有判定 guard と専用依存を撤去する。Git hook、内容検査、生成器、CI の残る消費者を維持し、個人 wrapper を repo の前提にしない。ADR-0046・0047 を置換し、ADR-0044 を部分置換する。
+- **ADR-0050** [agent 操作の保護を減らし、検査と統合の層へ分担する](0050-simplify-agent-operation-protection.md)（実害と費用の提示を検査・判定へ広げた範囲は ADR-0054 が改訂） — ローカルの誤編集・stage の残余を受け入れ、操作・所有判定 guard と専用依存を撤去する。Git hook、内容検査、生成器、CI の残る消費者を維持し、個人 wrapper を repo の前提にしない。ADR-0046・0047 を置換し、ADR-0044 を部分置換する。
 
 - **ADR-0048** [PFDSL の責務を、PFD の意味論なしには成立しない判断に限る](0048-responsibility-boundary-by-pfd-semantics.md)（契約1、D3 の運び手は ADR-0051 が部分置換。companion の構造的事実の定義は ADR-0051 が改訂） — ADR-0039 の「提供すると決めた用途」は動機による判定で、どの規律にも付けられた。PFD の意味論を除いても成り立つ規則を中核から外し、書き換え先を PFD の要素・companion の構造的事実・`.pfdsl/config.json`・CLI が導出できる状態に限る。区分 ii に「判定の論理が PFD の語彙で書ける」を加え、D 層は所有者の決定による付属機能、配布機構は区分の外の別枠とする。retro の3値の結論、版と対応した証拠、run の成功と受入の区別、制御主体の単一性、意味論を定義しないアダプタを契約とし、判断点 D1〜D6 を記録する。ADR-0039 の区分 ii と `takasek/common` を移設先とした記述、ADR-0040 の D 層の区分を部分置換する。
 
@@ -59,7 +60,7 @@ make check-adr
 - **ADR-0003** [update 意味論の不採用](0003-no-update-semantics.md) — 可変リソースはスナップショット artifact として表現し、DAG 性と静的解析性を保つ
 - **ADR-0004** [プロセス粒度の決定基準](0004-process-granularity.md) — 時間的凝集禁止・新依存なし分割禁止・相互依存の1プロセス化・所有権境界優先の4基準
 - **ADR-0005** [条件分岐の不採用](0005-no-conditional-branching.md) — PFD は成果物の依存グラフであり、分岐は成果物定義の誤りのシグナルとして設計で解消する
-- **ADR-0006** [品質担保の二層構造](0006-rules-plus-tooling.md) — 設計判断系はルール（ガイド）、機械検査可能な性質は lint（ツール）に分業する
+- **ADR-0006** [品質担保の二層構造](0006-rules-plus-tooling.md)（見落としを初回から lint 要件へ送る運用は ADR-0054 が部分置換） — 設計判断系はルール（ガイド）、機械検査可能な性質は lint（ツール）に分業する
 - **ADR-0007** [既約 `.pfdsl/` ディレクトリ規約](0007-pfdsl-directory-convention.md) — 計画・生態系 PFD の置き場を規約化しツールデフォルトとスキルのプロジェクト非依存化を実現する
 - **ADR-0008** [グループは存在様式で切る](0008-grouping-by-mode-of-existence.md) — グループの軸を存在様式（住処・寿命・消費局面）とし、生成元プロセスではなく「どこに住むか」でクラスタを決定する
 - **ADR-0009** [対話の出力設計](0009-dialogue-output-design.md) — 対話はプロセス（discuss）、出力は3種のシグナルと永続記録への外化、記録までが対話という一体の活動
@@ -86,7 +87,7 @@ make check-adr
 - **ADR-0030** [CLIコマンド体系を操作対象の種類で分類する](0030-cli-command-taxonomy.md) — フラットな17コマンドを `graph`（位相への読み取り専用問い合わせ）/ `meta`（field-aware な frontmatter 読み書き）/ `status`（status 由来の計画クエリ）の3グループとトップレベル動詞に再編。エイリアスなし一括切替、旧名は exit 2
 - **ADR-0031** [配布スキルの CLI 呼び出しを素の `pfdsl` に統一する](0031-skill-cli-global-invocation.md) — スキル/エージェント本文の `npx @pfdsl/cli`（約48箇所）を素の `pfdsl` に統一。#67 の npx 化は #524 の preflight 導入で前提が変わり、npx の恒常コスト（約 +0.45s/回）だけが残っていた。版固定 npx を fallback として残置。issue #67 を改訂
 - **ADR-0032** [pfd-ops 配布物を専用ディレクトリ `scripts/pfdsl/` に隔離する](0032-pfd-ops-install-dedicated-dir.md) — 採用リポの `scripts/lib/gh-exec.mjs` 等は pfdsl 由来か自リポ独自か区別がつかなかった。実体スクリプトを `scripts/pfdsl/` へ集約し、ワークフロー本体は fat workflow のまま参照パスだけ更新する。初版で試みた composite action 化は独立レビューで棄却 — ADR-0016 が却下した cross-directory coupling は plugin 配布移行後も本質的に解消していないと判明した
-- **ADR-0033** [作業項目が列挙する案の集合を設計空間とみなさない](0033-generate-a-comparison-alternative.md) — 「立ち止まれ」型の規則は原理的に効かない（信号は既に検出されている）。「比較対象を生成する」を1原則とし work-cycle 手順1・手順2 の3適用点に置く。前提の1文 → 前提を否定した案の生成 → 却下理由の語彙制限（「手間」「大がかり」「スコープ外」を無効化）
+- **ADR-0033** [作業項目が列挙する案の集合を設計空間とみなさない](0033-generate-a-comparison-alternative.md)（却下理由を外部制約か所有者に限った部分は ADR-0054 が部分置換） — 「立ち止まれ」型の規則は原理的に効かない（信号は既に検出されている）。「比較対象を生成する」を1原則とし work-cycle 手順1・手順2 の3適用点に置く。前提の1文 → 前提を否定した案の生成 → 却下理由の語彙制限（「手間」「大がかり」「スコープ外」を無効化）
 - **ADR-0034** [pfdsl は frontmatter フォーマットを所有する](0034-pfdsl-owns-frontmatter-format.md)（再整形の範囲は ADR-0037 が改訂） — `fmt`・`meta set`・`sort`・`reindex`・`insert-definition` の frontmatter 書き換えを CST（`yaml` パッケージの `Document`）ベースへ統一し、正規表現による行・文字位置ベースの手術コードを廃止する。破壊的変更として既存ファイルは再整形される
 - **ADR-0035** [種別を分ける軸は判断の有無、読み手はファイル分割の軸](0035-kind-axis-is-judgment.md) — ADR-0017 の「主役」表現は LLM 担当の判断と境界起因の人手を判定できない。判定軸を判断の有無に一本化し、実行主体は `owner` で表す。読み手軸は種別軸にすると変換チェーンの終端がファイル境界になり縫い代が 2.7 倍になるため、ファイル分割の軸として積極利用する側に格上げする
 - **ADR-0036** [配布プロンプトは公開境界でレビューし、承認済み commit を記録する](0036-distribution-review-gate.md) — 散文の規約は #340 → PR #374 → #674 の同型再発を止めなかった。決定可能な違反は毎 CI の機械検査、残りは sandbox に隔離した subagent を利用側の読み手として走らせるレビューが見る。承認済み commit hash と配布ツリーの齟齬で `make release` を止め、ADR-0029 が持たなかった起動条件を公開境界の希少性に置く

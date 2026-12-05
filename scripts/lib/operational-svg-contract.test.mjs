@@ -15,7 +15,10 @@ const workflow = parse(
 );
 
 function assertWorkflowContract(workflow) {
-	assert.deepEqual(workflow.on.push.paths, [OPERATIONAL_SVG.sourceGlob]);
+	assert.deepEqual(workflow.on.push.paths, [
+		OPERATIONAL_SVG.sourceGlob,
+		...OPERATIONAL_SVG.presetGlobs,
+	]);
 	for (const trigger of ["workflow_dispatch", "workflow_call"])
 		assert.equal(
 			workflow.on[trigger].inputs.paths.default,

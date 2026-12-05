@@ -210,3 +210,8 @@ jobs:
         run: >-
           node scripts/standalone-startup-smoke.mjs
           packages/standalone/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/PFDSL.app/Contents/MacOS/pfdsl-desktop
+      # Runs last so a native export failure cannot hide the app build or startup smoke.
+      - name: Test native PDF and PNG export
+        env:
+          CARGO: cargo
+        run: node --test --test-reporter=tap packages/standalone/test/native-export.test.mjs
