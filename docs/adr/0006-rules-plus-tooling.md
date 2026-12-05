@@ -1,6 +1,6 @@
 # ADR-0006: 品質担保の二層構造 — ルールで防げるミスと防げないミス
 
-- Status: Accepted
+- Status: Accepted、Superseded in part by [ADR-0054](0054-change-size-proportionate-to-observed-failure.md)（「ツール（lint）の担当」のうち、見落としが記録された性質を初回から lint 要件へ送る運用。lint の追加は同じ種類の2回目から）
 - Date: 2026-06-11
 
 ## Context
