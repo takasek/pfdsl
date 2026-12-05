@@ -253,6 +253,21 @@ test("an independent target edit during the run is kept, not overwritten", async
 	);
 });
 
+test("an edit saved during the restored run is kept and not sent to git checkout", async (t) => {
+	const { cwd, config } = fixture(t, {
+		extra:
+			"it('edits after the mutated run', () => { if (value === 'bad') writeFileSync('mutated-seen', ''); else if (existsSync('mutated-seen')) writeFileSync('value.txt', 'independent edit'); });",
+	});
+	const result = await checkMutation(config, { cwd });
+	assert.equal(result.status, "error");
+	assert.match(result.reason, /git diff -- /);
+	assert.doesNotMatch(result.reason, /checkout/);
+	assert.equal(
+		readFileSync(join(cwd, "value.txt"), "utf8"),
+		"independent edit",
+	);
+});
+
 test("replacement dollar sequences are literal text", async (t) => {
 	const { result } = await verify(t, {}, (config) => {
 		config.to = "$&";

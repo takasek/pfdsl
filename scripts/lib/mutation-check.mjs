@@ -313,7 +313,10 @@ export async function checkMutation(input, { cwd = process.cwd() } = {}) {
 				);
 			}
 			if (!readFileSync(config.target).equals(original))
-				throw new Error("Target changed during restored test execution");
+				conclude(
+					"error",
+					`Target changed during restored test execution and was left as is; compare it with the original using: git diff -- ${config.target}`,
+				);
 		} catch (error) {
 			conclude(
 				"error",
