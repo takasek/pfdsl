@@ -170,7 +170,7 @@ develop 完了時点（PR 作成前、マージを待たない）で次を確認
 - [ ] 変更が公開物の挙動・同梱内容を変える場合、`make release-status` で npm 公開・Marketplace 公開の要否（behind）を確認した。対象は CLI 出力・拡張機能の動作の変化と、`make gen-plugin` の対象である配布スキル群・pfd-* コマンド・agents の変更で、パスでなく挙動と同梱内容で判定する。pending をどこかへ書き写す必要はない（次サイクルのプリフライトが `releasePending` として取り直す）。
 - [ ] CLI コマンドを追加・変更した場合、コマンド定義テーブル（`packages/cli/src/index.ts` の `COMMAND_GROUPS` / `TOP_LEVEL_COMMANDS`。dispatcher と help 列挙の双方がここから導かれる）を更新した。README の CLI 節の再生成漏れは、pre-commit と CI の `readme-cli` 検査が `make gen-readme-cli` を案内する。
 - [ ] 実装を subagent へ委譲した場合、戻り時に `git log origin/<branch>..HEAD` と open PR 一覧を確認し、委譲先がブリーフの留保作業（push・PR 作成・issue 操作）を実行していないか照合した。
-- [ ] コード変更のあるサイクルでは、観点1（品質）と観点2（correctness）の実施記録を PR 本文に入れた。観点3（設計妥当性）が観点2の要件も満たしたと記録されている場合に限り、観点2の別実行記録に代えてよい。
+- [ ] コード変更のあるサイクルでは、観点1（品質）と観点2（correctness）の実施記録を PR 本文（作成前なら下書き）に入れた。観点3（設計妥当性）が観点2の要件も満たしたと記録されている場合に限り、観点2の別実行記録に代えてよい。
 
 **`docs/spec/spec.md` / `docs/samples/` を変更した場合**: 本 companion の「生成物の再生成と自動ドリフト検査」に従う（再生成手続きの一次情報はそちら。ここには複製しない）。
 
