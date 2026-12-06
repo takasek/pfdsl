@@ -66,7 +66,7 @@ export function preparePreviewForDocument(doc: vscode.TextDocument) {
 
 /**
  * Problems entries: the document's own diagnostics plus unreadable-dependency V026 from the preview's closure (#1616).
- * A V026 raised inside a preset is prefixed with that declaring file, since the reference is not in this document.
+ * A V026 raised in a dependency (a preset or subflow child) is prefixed with its declaring file, since the reference is not in this document.
  */
 export function diagnosticsForDocument(doc: vscode.TextDocument) {
 	const { diagnostics } = analyzeDocument(doc);
