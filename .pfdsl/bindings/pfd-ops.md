@@ -18,7 +18,7 @@ plugin cache 側との食い違いを drift と読まない理由は `.pfdsl/bin
 ## このリポの CLI をローカルビルドから実行する
 
 `pfdsl` / `npx pfdsl` は npm 公開版の `@pfdsl/cli` を走らせる。
-公開版は main より遅れているため、公開版で `.pfdsl` を検査すると main で既に直っている欠陥を所見として拾う。
+公開版は main より必ず遅れているため、公開版で `.pfdsl` を検査すると main で既に直っている欠陥を所見として拾う。
 したがってリポジトリルートから手で CLI を叩く場合も `node packages/cli/dist/cli.js <cmd>` を使い、dist が無ければ先に `make build` を通す。
 pfdsl スキル本文の CLI プリフライトは採用リポ向けに `pfdsl` / `npx pfdsl` を指示するが、上流であるこのリポではこの規約が優先する。
 `.pfdsl` の `command:` は、図のファイルと `basePath` から導出される `command.cwd` を基準にする。
