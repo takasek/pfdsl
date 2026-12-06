@@ -50,7 +50,7 @@ function fixture(
 		join(cwd, "contract.test.mjs"),
 		`
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { describe, it } from 'node:test';
 const value = readFileSync('value.txt', 'utf8').trim();
 describe('contract', () => {
@@ -316,7 +316,7 @@ test("an assume-unchanged edit git cannot restore is rejected before any mutatio
 	writeFileSync(join(cwd, "value.txt"), "good\r\nmemo\r\n");
 	const result = await checkMutation(config, { cwd });
 	assert.equal(result.status, "error");
-	assert.match(result.reason, /git/);
+	assert.match(result.reason, /no uncommitted changes/);
 	assert.equal(result.baseline, undefined);
 	assert.equal(
 		readFileSync(join(cwd, "value.txt"), "utf8"),
@@ -329,17 +329,9 @@ test("a target deleted during the run is not recreated or reported as detected",
 		extra:
 			"it('deletes file', () => { if (value === 'bad') rmSync('value.txt'); });",
 	});
-	writeFileSync(
-		join(cwd, "contract.test.mjs"),
-		readFileSync(join(cwd, "contract.test.mjs"), "utf8").replace(
-			"existsSync }",
-			"existsSync, rmSync }",
-		),
-	);
-	commitAll(cwd);
 	const result = await checkMutation(config, { cwd });
 	assert.equal(result.status, "error");
-	assert.match(result.reason, /git status -- /);
+	assert.match(result.reason, /could not be read.*not restored/);
 	assert.equal(result.restored, undefined);
 	assert.equal(existsSync(join(cwd, "value.txt")), false);
 });

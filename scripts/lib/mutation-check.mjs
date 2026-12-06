@@ -156,24 +156,20 @@ function requireCleanGit(target, cwd) {
 			encoding: "utf8",
 			stdio: ["ignore", "pipe", "pipe"],
 		});
-	let dirty;
+	let clean = false;
 	try {
 		git("ls-files", "--error-unmatch");
-		dirty = git("status", "--porcelain").trim();
-		// status trusts assume-unchanged and skip-worktree bits, so compare with
-		// the bytes `git checkout -- <target>` would actually write back.
-		const restorable = execFileSync(
-			"git",
-			["cat-file", "--filters", `:./${relative(cwd, target)}`],
-			{ cwd, stdio: ["ignore", "pipe", "pipe"], maxBuffer: Infinity },
-		);
-		if (!restorable.equals(readFileSync(target))) throw new Error();
-	} catch {
-		throw new Error(
-			`Target must be tracked by git with no uncommitted changes: ${target}`,
-		);
-	}
-	if (dirty)
+		// status trusts assume-unchanged and skip-worktree bits, so also compare
+		// with the index bytes after the filters checkout would apply.
+		clean =
+			!git("status", "--porcelain").trim() &&
+			execFileSync(
+				"git",
+				["cat-file", "--filters", `:./${relative(cwd, target)}`],
+				{ cwd, stdio: ["ignore", "pipe", "pipe"], maxBuffer: Infinity },
+			).equals(readFileSync(target));
+	} catch {}
+	if (!clean)
 		throw new Error(
 			`Target must be tracked by git with no uncommitted changes: ${target}`,
 		);
@@ -304,7 +300,7 @@ export async function checkMutation(input, { cwd = process.cwd() } = {}) {
 	if (unreadable) {
 		conclude(
 			"error",
-			`Target could not be read after the run and was not restored; check its state using: git status -- ${config.target}`,
+			`Target could not be read after the run and was not restored; check whether it was deleted, moved or made unreadable before recovering it: ${config.target}`,
 		);
 	} else if (editedDuringRun) {
 		conclude(
