@@ -64,13 +64,20 @@ export function preparePreviewForDocument(doc: vscode.TextDocument) {
 	);
 }
 
-/** Problems entries: the document's own diagnostics plus unreadable-dependency V026 from the preview's closure (#1616). */
+/**
+ * Problems entries: the document's own diagnostics plus unreadable-dependency V026 from the preview's closure (#1616).
+ * A V026 raised inside a preset is prefixed with that declaring file, since the reference is not in this document.
+ */
 export function diagnosticsForDocument(doc: vscode.TextDocument) {
 	const { diagnostics } = analyzeDocument(doc);
 	if (doc.uri.scheme !== "file") return diagnostics;
-	const unreadable = preparePreviewForDocument(doc).presetDiagnostics.filter(
-		(d) => d.code === "V026" && d.file === undefined,
-	);
+	const unreadable = preparePreviewForDocument(doc)
+		.presetDiagnostics.filter((d) => d.code === "V026")
+		.map(({ file, ...d }) =>
+			file === undefined
+				? d
+				: { ...d, message: `Dependency ${file}: ${d.message}` },
+		);
 	return [...diagnostics, ...unreadable];
 }
 
