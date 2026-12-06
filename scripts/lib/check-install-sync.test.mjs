@@ -823,6 +823,29 @@ describe("CLI output", () => {
 		assert.doesNotMatch(stdout, /update the plugin/i);
 	});
 
+	it("refuses --deploy with exit 3 and points at the generator when the upstream repo's own mirror is missing (#1615)", () => {
+		// Upstream, install/ is a generated mirror: its absence is restored by
+		// regenerating it from the repo's sources, not by restoring a distribution.
+		const target = makeUpstreamTarget("target-upstream-local-missing");
+		const skillRoot = join(target, ".claude/skills/pfd-ops");
+		mkdirSync(skillRoot, { recursive: true });
+		writeFile(target, "scripts/lib/fixture-tool.mjs", "source\n");
+
+		const deployed = runCli(skillRoot, target, ["--deploy"]);
+		assert.equal(deployed.status, 3, deployed.stdout + deployed.stderr);
+		assert.match(deployed.stdout, /Refusing to deploy/);
+		assert.match(deployed.stdout + deployed.stderr, /gen-install/);
+		assert.doesNotMatch(
+			deployed.stdout + deployed.stderr,
+			/restore the complete distribution/,
+		);
+		assert.equal(
+			readFileSync(join(target, "scripts/lib/fixture-tool.mjs"), "utf-8"),
+			"source\n",
+		);
+		assert.equal(existsSync(join(skillRoot, "install")), false);
+	});
+
 	it("exits zero for a repo-local upstream run whose mirror is in sync", () => {
 		const target = makeUpstreamTarget("target-upstream-local-clean");
 		const skillRoot = join(target, ".claude/skills/pfd-ops");
