@@ -271,9 +271,21 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 	/** Mark file with origin unless it changed since it was read; otherwise say how to recover. */
 	function mark(file, before, model, origin) {
 		if (!readFileSync(file).equals(before))
-			return `${file} changed while publishing and was left as is. Version ${origin.version} holds what was published; run node scripts/issue-pfd.mjs pull ${origin.issue} --out <new file> and reapply the later edits there.`;
+			return `${file} changed while writing to GitHub and was left as is. Version ${origin.version} holds what was published; run node scripts/issue-pfd.mjs pull ${origin.issue} --out <new file> and reapply the later edits there.`;
 		writeFileSync(file, `${model}${formatHeader(origin)}\n`);
 		return "";
+	}
+	/** Finish create or publish, adding the note from mark to whatever it ends with. */
+	function finish(kept, report) {
+		let done;
+		try {
+			done = report();
+		} catch (error) {
+			if (kept && error instanceof IssuePfdError) error.message += `\n${kept}`;
+			throw error;
+		}
+		if (kept) throw new IssuePfdError(`${done}\n${kept}`);
+		return done;
 	}
 
 	return {
@@ -303,9 +315,11 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 				version: created.version,
 			};
 			const kept = mark(file, before, model, origin);
-			const done = `Created source artifact #${created.number} on #${issue}; ${draw(repository, issue)}`;
-			if (kept) throw new IssuePfdError(`${done}\n${kept}`);
-			return done;
+			return finish(
+				kept,
+				() =>
+					`Created source artifact #${created.number} on #${issue}; ${draw(repository, issue)}`,
+			);
 		},
 		async pull(issue, out) {
 			const { source } = requireSource(repository, issue);
@@ -376,13 +390,13 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 				version: mine.version,
 			});
 			const newer = later.filter((v) => v.version > mine.version);
-			if (newer.length)
-				throw new IssuePfdError(
-					`Published version ${mine.version}, but ${describe(newer)} followed it. Pull again before the next edit.${kept && `\n${kept}`}`,
-				);
-			const done = `Published source artifact #${origin.source} version ${mine.version}; ${draw(r, origin.issue)}`;
-			if (kept) throw new IssuePfdError(`${done}\n${kept}`);
-			return done;
+			return finish(kept, () => {
+				if (newer.length)
+					throw new IssuePfdError(
+						`Published version ${mine.version}, but ${describe(newer)} followed it. Pull again before the next edit.`,
+					);
+				return `Published source artifact #${origin.source} version ${mine.version}; ${draw(r, origin.issue)}`;
+			});
 		},
 		async publishDiagram(issue) {
 			return `Updated ${draw(repository, issue)}`;

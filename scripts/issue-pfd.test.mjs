@@ -319,7 +319,7 @@ test("create keeps a file saved while the source was being posted", async () => 
 	});
 	await assert.rejects(
 		tool.create(7, file),
-		/Created source artifact #1 .*\n.*changed while publishing.*Version 1 .*node scripts\/issue-pfd\.mjs pull 7 --out/s,
+		/Created source artifact #1 .*\n.*changed while writing to GitHub.*Version 1 .*node scripts\/issue-pfd\.mjs pull 7 --out/s,
 	);
 	assert.equal(readFileSync(file, "utf8"), `${MODEL}${LATE}`);
 	assert.equal(extractModel(sourceOf(github).body), MODEL);
@@ -336,11 +336,28 @@ test("publish keeps a file saved while the source was being written", async () =
 	});
 	await assert.rejects(
 		tool.publish(file),
-		/Published source artifact #1 version 2.*\n.*changed while publishing.*Version 2 .*node scripts\/issue-pfd\.mjs pull 7 --out/s,
+		/Published source artifact #1 version 2.*\n.*changed while writing to GitHub.*Version 2 .*node scripts\/issue-pfd\.mjs pull 7 --out/s,
 	);
 	assert.equal(readFileSync(file, "utf8"), `${edited}${LATE}`);
 	assert.equal(extractModel(sourceOf(github).body), EDITED);
 	assert.equal(readStamp(diagramOf(github).body).version, 2);
+});
+
+test("publish still says the file was left as is when the redraw fails", async () => {
+	const { github, file } = await created();
+	writeFileSync(file, readFileSync(file, "utf8").replace(MODEL, EDITED));
+	github.edit(1, sourceBody(MODEL).replace(`${SOURCE_MARKER}\n`, ""));
+	const tool = createIssuePfd({
+		gh: editingDuringWrite(github.gh, file, LATE),
+		repository: REPO,
+	});
+	const edited = readFileSync(file, "utf8").replace(/version=1/, "version=2");
+	writeFileSync(file, edited);
+	await assert.rejects(
+		tool.publish(file),
+		/invalid-source.*\n.*changed while writing to GitHub.*Version 3 /s,
+	);
+	assert.equal(readFileSync(file, "utf8"), `${edited}${LATE}`);
 });
 
 test("a source whose marker was deleted in the web editor is drawn as invalid-source", async () => {
