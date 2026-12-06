@@ -13,13 +13,13 @@ pfd-ops 運用に紐づき、Claude へ恒常的に届けたい指示（PR 本�
 このリポは pfd-ops スキルの上流であり、plugin cache 配下（`~/.claude/plugins/cache/pfdsl/pfdsl/<version>/`）は配布済みの過去のスナップショットである。
 したがってこのリポでは、pfd-ops 発火時のセルフチェックを `node .claude/skills/pfd-ops/scripts/check-install-sync.mjs` で実行する。
 このリポを target とした実行はスクリプトが上流と判定し、`--deploy` を拒否する。
-plugin cache 側との食い違いを drift と読まない理由は `.pfdsl/bindings/pfd-retro-patterns/duplicate-name-not-a-discriminator.md` にある。
+plugin cache 側との食い違いは陳腐化であって drift ではなく、`--deploy` で追随しない（理由は `.pfdsl/bindings/pfd-retro-patterns/duplicate-name-not-a-discriminator.md`）。
 
 ## このリポの CLI をローカルビルドから実行する
 
 `pfdsl` / `npx pfdsl` は npm 公開版の `@pfdsl/cli` を走らせる。
 公開版は main より必ず遅れているため、公開版で `.pfdsl` を検査すると main で既に直っている欠陥を所見として拾う。
-したがってリポジトリルートから手で CLI を叩く場合も `node packages/cli/dist/cli.js <cmd>` を使い、dist が無ければ先に `make build` を通す。
+したがってリポジトリルートから手で CLI を叩く場合も `node packages/cli/dist/cli.js <cmd>` を使い、新しい worktree や main の取り込みの後は先に `make build` を通す。
 pfdsl スキル本文の CLI プリフライトは採用リポ向けに `pfdsl` / `npx pfdsl` を指示するが、上流であるこのリポではこの規約が優先する。
 `.pfdsl` の `command:` は、図のファイルと `basePath` から導出される `command.cwd` を基準にする。
 `pipeline.pfdsl` / `workflow.pfdsl` は `basePath: ..` によりリポジトリルートを基準とし、`command:` とローカルの `location:` をそこからの相対パスで書く。
