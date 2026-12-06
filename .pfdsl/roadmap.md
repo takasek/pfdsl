@@ -98,7 +98,7 @@ PR には roadmap 差分の有無によらず `check-roadmap-registration.yml` �
 
 **`gh` CLI が使えない環境（Claude Code Remote 等）での代替**: `cycle-status.mjs` / `gate-check.mjs`（内部の `audit-issues-flow.mjs`）は `gh` を呼ぶが、`GH_TOKEN` / `GITHUB_TOKEN` があれば `github-ops.mjs` の HTTP backend へ落ちる。
 token も無い場合は GitHub MCP server のツールで個別に代替する。
-PR 一覧は `list_pull_requests`、設計の確認は `issue_read` で本文とコメントを取得して読み、`audit-issues-flow` 相当は対象 issue の分類と process の `location:`・入出力依存を roadmap.pfdsl の記載と手で突き合わせる。
+PR 一覧は `list_pull_requests`、PR の本文・レビューは `pull_request_read`、設計の確認は `issue_read` で本文とコメントを取得して読み、`audit-issues-flow` 相当は対象 issue の分類と process の `location:`・入出力依存を roadmap.pfdsl の記載と手で突き合わせる。
 利用不能（SKIP・exit 2）と実エラー（FAIL）の区別は `scripts/pfdsl/lib/github-ops.mjs` の冒頭コメントとそのテストが一次情報。
 `github-ops.mjs` の HTTP backend はリポ内スクリプトが必要とする operation の互換層であり、issue コメントや PR 本文の作成・編集を代行する汎用 GitHub write adapter ではない。
 GitHub 側にしか無い読み（`closingIssuesReferences` 等）を本文の正規表現で再構成しない。
@@ -151,7 +151,7 @@ CI はトークンの有無でなく GitHub のリンクの有無を見るため
 
 - [ ] このサイクルで起票した issue を `flow:managed` / `flow:exempt` に分類した（判定は L3 reference の「ラベル判定基準」に従う）
 - [ ] `flow:managed` の issue がすべて roadmap.pfdsl の artifact として登録済みか確認した（exempt は登録しない）
-- [ ] `audit-issues-flow` の分類・登録検査が通過した（`gate-check.mjs` の同名の行。単独では `node scripts/pfdsl/audit-issues-flow.mjs`）
+- [ ] `audit-issues-flow` の分類・登録検査が通過した（`gate-check.mjs` の同名の行。単独では `node scripts/pfdsl/audit-issues-flow.mjs`。更新日時・priority の完全一致は要求しない）
 
 **バージョン artifact を起こす契機と criteria の形**: 規定の一般形は `scripts/harness-template/skills/pfd-ops/references/work-cycle.md` の「成果物の門番」が一次情報。
 ここにはこのリポのインスタンス値だけを置く。
