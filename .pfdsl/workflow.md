@@ -210,7 +210,7 @@ proposal 起草での「既存構造」は対象 spec の現行 frontmatter キ�
 - `docs/spec/spec.md` / `docs/samples/` を変えたら、`make gen-skill`（スキル `references/`）と `make gen-samples`（サンプルの `.dot` / README / `.svg`）を実行する。
 - `packages/cli/src/` の CLI コマンド定義を変えたら、`make gen-readme-cli`（README の `## CLI` セクション）を実行する。
 - 配布 skill・command・agent の正本、ルート指示・設定・hook の正本、`pfd-implementer` の正本、または gen-skill の入力を変えたら、`pnpm -r build && make gen-plugin` を実行する。
-- `install/` のテンプレートを増減したら、`scripts/lib/install-templates.mjs` の明示リストも更新し、`make gen-plugin` を実行する。
+- `install/` の生成元・テンプレートを変えたら `make gen-plugin` を実行する（`make gen-install` だけでは plugin 側が揃わない）。テンプレートを増減した場合は `scripts/lib/install-templates.mjs` の明示リストも更新する。
 
 `make gen-plugin` は Claude Code root の `plugin/pfdsl/`、Codex root の `plugin/pfdsl-codex/`、`CLAUDE.md`・`AGENTS.md`・`.agents/`・`.codex/`・`install/` をまとめて再生成する。
 dist が無いときは `node scripts/gen-plugin-dist-independent.mjs` を使えるが、`plugin/pfdsl/skills/pfdsl/SKILL.md` は再生成されない。
@@ -237,6 +237,7 @@ Claude Code と Codex の異なる skill tree を単一の plugin root に同居
 コミット分割の規則は `.pfdsl/bindings/pfd-ops.md`「このリポの作業規律」の「レビュー」と「PR と統合」にあるコミット粒度ゲートが一次情報であり、このリポで該当する検査は `gen-plugin` と `gen-install` である。
 
 pre-commit は dist が無いか src より古いと、dist を読む検査を skip して note を出す。
+dist を読まない生成物の drift は、dist が古くても bulk gate が止める。
 skip は drift が無いことを意味しないので、コミット前に `pnpm -r build` を済ませて skip を解消してから判断する。
 
 **配布スキルの新規追加時の横断照合**: `scripts/check-skill-wiring.mjs`（`make check-docs` と CI が実行）が、図に宣言された手書きの同梱 artifact の生成元と、`pipeline.pfdsl` の `gen_plugin` への配送経路の欠落を file:line で報告する。
