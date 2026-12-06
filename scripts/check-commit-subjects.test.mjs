@@ -252,7 +252,7 @@ describe("check-commit-subjects workflow", () => {
 						},
 					},
 					{
-						uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+						uses: "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
 						with: { "node-version": 24 },
 					},
 					{
@@ -350,7 +350,7 @@ describe("check-commit-subjects workflow", () => {
 		assert.equal(lint.run.trim().replace(/\\\n/g, " ").split("\n").length, 1);
 		assert.deepEqual(steps.map((s) => s.uses).filter(Boolean), [
 			"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-			"actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+			"actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
 		]);
 		assert.ok(
 			["ubuntu-latest", "ubuntu-24.04", "ubuntu-22.04"].includes(
