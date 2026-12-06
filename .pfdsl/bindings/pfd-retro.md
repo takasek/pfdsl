@@ -1,7 +1,7 @@
 # pfd-retro バインディング
 
 A・B・C カタログ（監査観点の枠組み）は `docs/review-perspectives.md`（配布レンズ）、当リポの具体例・機構は `.pfdsl/review-perspectives.md`（instance）に置く。
-A・B・C の図・仕様レンズが 20 KiB（`wc -c`）または40項目（`grep -c '^- \*\*'`）を超えたら、分割を検討する。
+カタログの棚卸し時に、A・B・C の図・仕様レンズが 20 KiB（`wc -c`）または40項目（`grep -c '^- \*\*'`）を超えていたら、分割を検討する。
 この目安は合否条件でなく、過去事例には適用しない。
 直近5コミットで純追記が3件以上続くか、全読が context を圧迫していると実測できるかも合わせて、人が分割を判断する。
 
@@ -70,7 +70,8 @@ pre-commit の retro 通知（`scripts/lib/retro-reminder-check.mjs`）は stage
 3. 各 finding に実行 ID と証拠参照を付ける。
    下の「このリポの監査結果の扱い」の宛先への振り分けは変更権限ではなく、リポジトリ保守を許可するのは通常の意思決定経路による人間の disposition だけである。
    「特になし」と報告できるのは、必須情報源の coverage が complete で、選んだ適用層をすべて監査した場合に限る。
-4. 必要な全消費者が同じ task record を読めるなら、inventory・計画・対象 snapshot はセッション出力のままでよく、実行ごとの恒久的なリポジトリ ledger は作らない。
+4. 必要な全消費者が同じ task record を読めるなら、inventory・計画・対象 snapshot はセッション出力のままでよい。
+   実行ごとの恒久的なリポジトリ ledger は作らない。
    ホストが同じ task record を保持する compaction は checkpoint の契機にしない。
    凍結したリポジトリ snapshot だけを読む read-only subagent へ A・B 監査を委譲するときは、transient な C・D evidence を渡さず公開済み commit か対象ファイルだけを渡すので、session inventory の checkpoint は要らない。
 5. 受け手が必要な transient evidence を読めない handoff の前だけ、cutoff、情報源別 coverage、受け手の可視性境界で安全な event identifier、未解決 findings の最小 checkpoint を、意図した受け手だけが読める既存の保存先へ置く。
@@ -92,7 +93,7 @@ pre-commit の retro 通知（`scripts/lib/retro-reminder-check.mjs`）は stage
   当セッション中に閉じた項目も対象に含める。
 - **委譲の失敗様式**: subagent の誤り（ID 捏造等）は、実行側の失敗とモデルの入力不足の仮説を区別する。
   依頼に列挙された条件だけでなく、目的と一次資料から scope を確かめ、正常系・失敗系・非該当の通常操作を調べる。
-- **片肺更新スキャン**: `git diff --name-only <range>` で、companion `.md` だけが変わり sibling `.pfdsl` が変わっていないペアと、その逆を列挙してから中身を判断する。
+- **片肺更新スキャン**: companion `.md` を更新したセッションでは、`git diff --name-only <range>` で、companion `.md` だけが変わり sibling `.pfdsl` が変わっていないペアと、その逆を列挙してから中身を判断する。
   `.pfdsl` は構造の一次置き場、`.md` は手続き散文なので、同じ変換をモデル化しているノード・エッジ・description・criteria の更新漏れを探す。
 - **決定の先取り（責務境界の圧縮）スキャン**: PFD が複数の逐次プロセス（例: まとめ→MTG→見直し）としてモデル化する作業を、会議や集中作業の1セッションで片付けた回に行う。
   その回で done にした上流成果物の criteria・description に、生産プロセスの入力から導けない下流の決定が混じっていないか点検する。
