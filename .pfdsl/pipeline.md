@@ -25,6 +25,7 @@ pfd-ops skill の L2 ディスパッチがこのファイルを参照する。
 図は d 層ホストのビルド・受入を変換ノードとしてモデル化していないため、この境界を本節で明示する。
 
 検証担当は同梱の source commit と hash を照合し、対象 Linux の実行依存を確認してから GUI 操作・native corpus の受入を行う。
+展開・起動と corpus の準備の手順は `packages/standalone/README.md` に従い、corpus の fingerprint は外側 AppImage でなく内側 native executable に合わせる。
 同梱の `ldd`・GLES 検査の成功から、対象 desktop の依存解決・起動・実操作の成功を推定しない。
 CI の unit・compile 成功と対象 desktop の実操作結果は別に記録する。
 
@@ -126,6 +127,7 @@ marketplace更新済みでmilestone未確認なら、残る取得確認とroadma
 正本と生成物の区別と再生成の手続きは、workflow.md「生成物の再生成と自動ドリフト検査（gen-skill / gen-plugin / gen-samples / gen-readme-cli）」に従う。
 
 - 同梱対象と四 target の mapping の一次情報は `scripts/lib/harness-inventory.mjs`（`harness_inventory`）である。
+  スキル・agent を追加するときは、四 target すべてへ native・transform・intentional exclusion のいずれか一つを宣言する。
   PFD 側の照合先は workflow.md「配布スキルの新規追加時の横断照合」が一次情報である。
 - `gen_plugin` と `assemble_codex_plugin` は、`decode_harness_capabilities` が作る同じ `harness_capability_model` を兄弟入力とする。
   Codex adapter は生成済みの Claude root や manifest を入力にしない。
