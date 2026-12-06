@@ -343,6 +343,25 @@ test("publish keeps a file saved while the source was being written", async () =
 	assert.equal(readStamp(diagramOf(github).body).version, 2);
 });
 
+test("a source whose marker was deleted in the web editor is drawn as invalid-source", async () => {
+	const { github, tool } = await created();
+	github.edit(1, sourceBody(EDITED).replace(`${SOURCE_MARKER}\n`, ""));
+	assert.equal((await tool.status(7)).state, "stale");
+	await assert.rejects(tool.publishDiagram(7), /invalid-source.*marker/s);
+	assert.deepEqual(readStamp(diagramOf(github).body), {
+		source: 1,
+		version: 2,
+		result: "invalid-source",
+	});
+	assert.equal((await tool.status(7)).state, "invalid-source");
+	github.add(
+		"embedded_html",
+		"copy",
+		diagramHtml({ source: 1, version: 2, result: "rendered", svg: "<svg/>" }),
+	);
+	await assert.rejects(tool.publishDiagram(7), /no PFD source/);
+});
+
 test("a malformed option is a usage error", () => {
 	const script = fileURLToPath(new URL("./issue-pfd.mjs", import.meta.url));
 	for (const args of [

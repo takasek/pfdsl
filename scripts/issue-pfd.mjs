@@ -181,10 +181,20 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 			throw new IssuePfdError(
 				`Issue #${issue} has several PFD sources (artifacts ${sources.map((a) => `#${a.number}`).join(", ")}); keep one`,
 			);
-		const source = sources[0]?.number;
-		const diagram = artifacts.find(
-			(a) => a.type === "embedded_html" && readStamp(a.body)?.source === source,
+		const diagrams = artifacts.filter(
+			(a) => a.type === "embedded_html" && readStamp(a.body),
 		);
+		// A source whose marker was deleted is still found through the one diagram
+		// stamped with it, so draw can show it as invalid-source.
+		const stamped =
+			diagrams.length === 1 &&
+			artifacts.find(
+				(a) =>
+					a.type === "generic" &&
+					a.number === readStamp(diagrams[0].body).source,
+			)?.number;
+		const source = sources[0]?.number ?? (stamped || undefined);
+		const diagram = diagrams.find((a) => readStamp(a.body).source === source);
 		return { source, diagram };
 	}
 	function requireSource(r, issue) {
@@ -211,14 +221,19 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 		const current = get(r, issue, source);
 		const model = extractModel(current.body);
 		let outcome;
+		const marked = current.body.startsWith(SOURCE_MARKER);
 		const checked =
-			model === null ? null : cli(["check", "-", "--no-color"], model);
+			!marked || model === null
+				? null
+				: cli(["check", "-", "--no-color"], model);
 		if (checked === null || checked.status !== 0) {
 			outcome = {
 				result: "invalid-source",
 				message: checked
 					? `${checked.stdout}${checked.stderr}`
-					: "The source artifact does not have exactly one ```pfdsl fence.",
+					: marked
+						? "The source artifact does not have exactly one ```pfdsl fence."
+						: `The source artifact does not start with the ${SOURCE_MARKER} marker line.`,
 			};
 		} else {
 			const rendered = cli(
