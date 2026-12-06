@@ -180,9 +180,9 @@ import 成功だけを監査成功としない。
 
 - Node.js 24 以上
 - `gh` CLI、または `GH_TOKEN` / `GITHUB_TOKEN`。
-  `gh` が無い環境では token だけで監査を実行できる。
+  `gh` が無い環境でも、public GitHub なら token だけで監査を実行できる。
   `gh` が実行されて認証・通信・引数エラーになった場合は token の経路へ切り替わらないので、そのエラーを報告する
 - npm パッケージ `yaml`（上の「依存の準備と初回監査」で採用リポへ用意する）
 - `prune` サブコマンドを持つ版の `@pfdsl/cli`（回収の判定・削除・検証をこの CLI が担う）。
   採用先は `prune` 対応 CLI・plugin・配置アダプタを即座に一括更新し、旧版との混在や旧アダプタの維持はサポートしない。
-  回収 workflow は実行のたびに `npm install --no-save @pfdsl/cli` で公開版を導入する
+  回収 workflow は実行のたびに `npm install --no-save @pfdsl/cli` で公開版を導入する。
