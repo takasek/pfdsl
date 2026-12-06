@@ -156,12 +156,16 @@ describe("dist/cli.js smoke", () => {
 			child.stderr.on("data", (chunk: string) => {
 				stderr += chunk;
 			});
-			child.stdout.once("data", () => child.stdout.destroy());
+			let closedEarly = false;
+			child.stdout.once("data", () => {
+				closedEarly = true;
+				child.stdout.destroy();
+			});
 			child.stdin.end(src);
 			const [code, signal] = await new Promise<
 				[number | null, NodeJS.Signals | null]
 			>((done) => child.on("close", (...exit) => done(exit)));
-			expect(child.stdout.destroyed).toBe(true);
+			expect(closedEarly).toBe(true);
 			expect([code, signal], stderr).toEqual([0, null]);
 			expect(stderr).not.toContain("EPIPE");
 		},
