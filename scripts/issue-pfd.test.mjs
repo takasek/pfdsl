@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -287,6 +293,54 @@ test("status tells stale, missing, failed and invalid-source apart", async () =>
 	github.artifacts.delete(2);
 	assert.equal((await tool.status(7)).state, "missing");
 	await assert.rejects(setup().tool.status(9), /no PFD source/);
+});
+
+/** gh that saves one more line to file while the first write to the API is in flight. */
+function editingDuringWrite(gh, file, line) {
+	let saved = false;
+	return (args, input) => {
+		const output = gh(args, input);
+		if (!saved && args.includes("--method")) {
+			saved = true;
+			appendFileSync(file, line);
+		}
+		return output;
+	};
+}
+const LATE = "late >> save -> kept\n";
+
+test("create keeps a file saved while the source was being posted", async () => {
+	const github = fakeGitHub();
+	const file = join(dir, "plan.pfdsl");
+	writeFileSync(file, MODEL);
+	const tool = createIssuePfd({
+		gh: editingDuringWrite(github.gh, file, LATE),
+		repository: REPO,
+	});
+	await assert.rejects(
+		tool.create(7, file),
+		/Created source artifact #1 .*\n.*changed while publishing.*Version 1 .*node scripts\/issue-pfd\.mjs pull 7 --out/s,
+	);
+	assert.equal(readFileSync(file, "utf8"), `${MODEL}${LATE}`);
+	assert.equal(extractModel(sourceOf(github).body), MODEL);
+	assert.equal(readStamp(diagramOf(github).body).version, 1);
+});
+
+test("publish keeps a file saved while the source was being written", async () => {
+	const { github, file } = await created();
+	const edited = readFileSync(file, "utf8").replace(MODEL, EDITED);
+	writeFileSync(file, edited);
+	const tool = createIssuePfd({
+		gh: editingDuringWrite(github.gh, file, LATE),
+		repository: REPO,
+	});
+	await assert.rejects(
+		tool.publish(file),
+		/Published source artifact #1 version 2.*\n.*changed while publishing.*Version 2 .*node scripts\/issue-pfd\.mjs pull 7 --out/s,
+	);
+	assert.equal(readFileSync(file, "utf8"), `${edited}${LATE}`);
+	assert.equal(extractModel(sourceOf(github).body), EDITED);
+	assert.equal(readStamp(diagramOf(github).body).version, 2);
 });
 
 test("a malformed option is a usage error", () => {

@@ -253,9 +253,18 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 		return `diagram artifact #${number} shows source version ${current.version}`;
 	}
 
+	/** Mark file with origin unless it changed since it was read; otherwise say how to recover. */
+	function mark(file, before, model, origin) {
+		if (!readFileSync(file).equals(before))
+			return `${file} changed while publishing and was left as is. Version ${origin.version} holds what was published; run node scripts/issue-pfd.mjs pull ${origin.issue} --out <new file> and reapply the later edits there.`;
+		writeFileSync(file, `${model}${formatHeader(origin)}\n`);
+		return "";
+	}
+
 	return {
 		async create(issue, file) {
-			const text = readFileSync(file, "utf8");
+			const before = readFileSync(file);
+			const text = before.toString("utf8");
 			if (splitHeader(text))
 				throw new IssuePfdError(
 					`${file} already belongs to an issue; use publish`,
@@ -278,8 +287,10 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 				source: created.number,
 				version: created.version,
 			};
-			writeFileSync(file, `${model}${formatHeader(origin)}\n`);
-			return `Created source artifact #${created.number} on #${issue}; ${draw(repository, issue)}`;
+			const kept = mark(file, before, model, origin);
+			const done = `Created source artifact #${created.number} on #${issue}; ${draw(repository, issue)}`;
+			if (kept) throw new IssuePfdError(`${done}\n${kept}`);
+			return done;
 		},
 		async pull(issue, out) {
 			const { source } = requireSource(repository, issue);
@@ -299,7 +310,8 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 			return `Pulled source artifact #${source} version ${current.version} into ${out}`;
 		},
 		async publish(file) {
-			const parts = splitHeader(readFileSync(file, "utf8"));
+			const before = readFileSync(file);
+			const parts = splitHeader(before.toString("utf8"));
 			if (!parts)
 				throw new IssuePfdError(
 					`${file} has no "# issue-pfd:" origin line at its end; create or pull it first`,
@@ -344,16 +356,18 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 				throw new IssuePfdError(
 					`Published version ${mine.version}, but it overwrote ${describe(overwritten)}, written after the check. That content stays in the artifact history; merge it, then pull and publish again.`,
 				);
-			writeFileSync(
-				file,
-				`${model}${formatHeader({ ...origin, version: mine.version })}\n`,
-			);
+			const kept = mark(file, before, model, {
+				...origin,
+				version: mine.version,
+			});
 			const newer = later.filter((v) => v.version > mine.version);
 			if (newer.length)
 				throw new IssuePfdError(
-					`Published version ${mine.version}, but ${describe(newer)} followed it. Pull again before the next edit.`,
+					`Published version ${mine.version}, but ${describe(newer)} followed it. Pull again before the next edit.${kept && `\n${kept}`}`,
 				);
-			return `Published source artifact #${origin.source} version ${mine.version}; ${draw(r, origin.issue)}`;
+			const done = `Published source artifact #${origin.source} version ${mine.version}; ${draw(r, origin.issue)}`;
+			if (kept) throw new IssuePfdError(`${done}\n${kept}`);
+			return done;
 		},
 		async publishDiagram(issue) {
 			return `Updated ${draw(repository, issue)}`;
