@@ -424,8 +424,9 @@ Commands:
   status <issue>             Compare the diagram with the source: current, stale,
                              failed, invalid-source or missing
 
-The repository comes from GH_REPO or the git remote. Needs gh and a built CLI
-(make build). Exit codes: 0 done or current, 1 refused or not current, 2 usage.`;
+The repository comes from GH_REPO or the git remote. Needs a gh whose api
+command has --slurp, and a built CLI (make build). Exit codes: 0 done or
+current, 1 refused or not current, 2 usage.`;
 
 async function main(argv) {
 	const { values, positionals } = parseArgs({
