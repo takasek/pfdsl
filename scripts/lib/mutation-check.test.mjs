@@ -323,3 +323,23 @@ test("an assume-unchanged edit git cannot restore is rejected before any mutatio
 		"good\r\nmemo\r\n",
 	);
 });
+
+test("a target deleted during the run is not recreated or reported as detected", async (t) => {
+	const { cwd, config } = fixture(t, {
+		extra:
+			"it('deletes file', () => { if (value === 'bad') rmSync('value.txt'); });",
+	});
+	writeFileSync(
+		join(cwd, "contract.test.mjs"),
+		readFileSync(join(cwd, "contract.test.mjs"), "utf8").replace(
+			"existsSync }",
+			"existsSync, rmSync }",
+		),
+	);
+	commitAll(cwd);
+	const result = await checkMutation(config, { cwd });
+	assert.equal(result.status, "error");
+	assert.match(result.reason, /git status -- /);
+	assert.equal(result.restored, undefined);
+	assert.equal(existsSync(join(cwd, "value.txt")), false);
+});
