@@ -238,7 +238,7 @@ GitHub Issues を採用していないリポでは移行状態の照合だけを
 通知が示さない判断は次のとおり。
 
 - 照合は読むだけで書かない。`appliedMigration` は、移行を実施する人または agent が、移行と同じ変更の中で、検証が通った後に `--record-migration` を明示的に実行して書く。キーを手で書くことは禁じないが、hash を人手で計算させないためこのコマンドを使う。
-- 新規の採用先は pfd-ecosystem の初期構築（ステップ 3）で記録し、現在の版から始める。既存の `.pfdsl/` がある採用先は、移行を適用して検証が通ってから記録する。
+- 新規の採用先（pfd-ecosystem の初期構築のステップ 3 の前に `.pfdsl/` が無かったリポ）は、そのステップで config をコピーした後に記録し、現在の版から始める。既存の `.pfdsl/` がある採用先は、移行を適用して検証が通ってから記録する。
 - 照合が「Skipped the migration-state comparison」と飛ばされたとき、または記録が版を決められないとして拒否されたときは、repo-local のコピーではなくインストールした plugin から実行し直す。
 - 「same version … but different content」が出たら、差が意図したものか確かめ、必要なら `--record-migration` で記録し直す。
 - `.pfdsl/config.json` を名指しして exit 3 で止まったら、ファイルを直すまで先へ進まない。`appliedMigration` の形だけが違う場合は、`--record-migration` が拒否せずに上書きして直す。
