@@ -160,6 +160,14 @@ function requireCleanGit(target, cwd) {
 	try {
 		git("ls-files", "--error-unmatch");
 		dirty = git("status", "--porcelain").trim();
+		// status trusts assume-unchanged and skip-worktree bits, so compare with
+		// the bytes `git checkout -- <target>` would actually write back.
+		const restorable = execFileSync(
+			"git",
+			["cat-file", "--filters", `:./${relative(cwd, target)}`],
+			{ cwd, stdio: ["ignore", "pipe", "pipe"], maxBuffer: Infinity },
+		);
+		if (!restorable.equals(readFileSync(target))) throw new Error();
 	} catch {
 		throw new Error(
 			`Target must be tracked by git with no uncommitted changes: ${target}`,

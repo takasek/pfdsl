@@ -307,3 +307,19 @@ test("an uncommitted target is rejected before any mutation", async (t) => {
 		"good\r\nedited\r\n",
 	);
 });
+
+test("an assume-unchanged edit git cannot restore is rejected before any mutation", async (t) => {
+	const { cwd, config } = fixture(t, {
+		assertion: "assert.ok(value.startsWith('good'))",
+	});
+	git(cwd, "update-index", "--assume-unchanged", "value.txt");
+	writeFileSync(join(cwd, "value.txt"), "good\r\nmemo\r\n");
+	const result = await checkMutation(config, { cwd });
+	assert.equal(result.status, "error");
+	assert.match(result.reason, /git/);
+	assert.equal(result.baseline, undefined);
+	assert.equal(
+		readFileSync(join(cwd, "value.txt"), "utf8"),
+		"good\r\nmemo\r\n",
+	);
+});
