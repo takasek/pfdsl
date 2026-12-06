@@ -118,21 +118,34 @@ jobs:
             echo "description=this repo's own from-source build of \`@pfdsl/cli@${version}\`, the same build the rest of this repo's CI uses"
           } >> "$GITHUB_OUTPUT"
 
-      # In an adopting repo: no @pfdsl/cli workspace to build, so fall back
-      # to the last published release, same as before.
+      # In an adopting repo: no @pfdsl/cli workspace to build. Use the
+      # @pfdsl/cli already installed at the root, else install the last
+      # published release into a temporary prefix: npm cannot install into a
+      # root that declares pnpm workspace:* dependencies.
       - name: Install the published @pfdsl/cli
         if: steps.sweep-gate.outputs.enabled == 'true' && steps.detect-workspace.outputs.in_workspace != 'true'
         id: install-cli
         run: |
-          npm install --no-save @pfdsl/cli
-          version=$(node -p "require('./node_modules/@pfdsl/cli/package.json').version")
-          echo "Resolved @pfdsl/cli version: $version"
+          package="$PWD/node_modules/@pfdsl/cli"
+          if [ "$(node -p "require('$package/package.json').name" 2>/dev/null)" = "@pfdsl/cli" ] && [ -f "$package/dist/cli.js" ]; then
+            source="the already installed"
+          else
+            prefix="$RUNNER_TEMP/pfdsl-cli"
+            npm install --prefix "$prefix" --no-save @pfdsl/cli
+            package="$prefix/node_modules/@pfdsl/cli"
+            source="the published"
+          fi
+          version=$(node -p "require('$package/package.json').version")
+          echo "Resolved @pfdsl/cli version: $version ($source)"
           {
-            echo "description=the published \`@pfdsl/cli@${version}\` (\`npm install --no-save\`, unpinned) — a different release than what this repo's own CI builds and tests from source"
+            echo "cli=$package/dist/cli.js"
+            echo "description=$source \`@pfdsl/cli@${version}\` (unpinned) — a different release than what this repo's own CI builds and tests from source"
           } >> "$GITHUB_OUTPUT"
 
       - name: Sweep completed chains out of the roadmap
         if: steps.sweep-gate.outputs.enabled == 'true'
+        env:
+          PFDSL_CLI: ${{ steps.install-cli.outputs.cli }}
         run: node scripts/pfdsl/sweep-completed-chains.mjs .pfdsl/roadmap.pfdsl --write
 
       # GitHub holds the pull_request runs of a PR opened with GITHUB_TOKEN until someone with write access approves them.

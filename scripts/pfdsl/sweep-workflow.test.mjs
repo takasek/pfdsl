@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -349,6 +352,114 @@ for (const shape of ["no-package", "no-package-manager", "workspace"]) {
 				}
 			}
 			assert.equal(swept, true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+}
+
+// A pnpm adopter's root can declare workspace:* dependencies, which npm cannot
+// install. The published CLI goes to a separate prefix, and an already installed
+// @pfdsl/cli is used as is (#1620).
+for (const installed of [true, false]) {
+	test(`a pnpm adopter sweeps with ${installed ? "its installed" : "a separately installed"} @pfdsl/cli, without npm touching its root`, () => {
+		const dir = mkdtempSync(join(tmpdir(), "sweep-adopter-cli-"));
+		try {
+			const repo = join(dir, "repo");
+			const runnerTemp = join(dir, "runner-temp");
+			const binDir = join(dir, "bin");
+			mkdirSync(join(repo, "packages/cli"), { recursive: true });
+			mkdirSync(runnerTemp);
+			mkdirSync(binDir);
+			const rootManifest = JSON.stringify({
+				private: true,
+				packageManager: "pnpm@10.33.2",
+				dependencies: { "adopter-cli": "workspace:*" },
+			});
+			writeFileSync(join(repo, "package.json"), rootManifest);
+			writeFileSync(
+				join(repo, "pnpm-workspace.yaml"),
+				"packages: [packages/*]\n",
+			);
+			writeFileSync(
+				join(repo, "packages/cli/package.json"),
+				JSON.stringify({ name: "adopter-cli" }),
+			);
+			const realCli = join(root, "packages/cli");
+			if (installed) {
+				mkdirSync(join(repo, "node_modules/@pfdsl"), { recursive: true });
+				symlinkSync(realCli, join(repo, "node_modules/@pfdsl/cli"));
+			}
+			// npm stand-in: record the call, and place the real CLI where an
+			// install into --prefix would put it.
+			const npmLog = join(dir, "npm-log");
+			writeFileSync(
+				join(binDir, "npm"),
+				`#!/bin/sh\nprintf '%s\\n' "$PWD" "$@" > "${npmLog}"\nprefix=\nwhile [ $# -gt 0 ]; do [ "$1" = --prefix ] && prefix=$2; shift; done\n[ -n "$prefix" ] || { echo 'EUNSUPPORTEDPROTOCOL' >&2; exit 1; }\nmkdir -p "$prefix/node_modules/@pfdsl" && ln -s "${realCli}" "$prefix/node_modules/@pfdsl/cli"\n`,
+			);
+			chmodSync(join(binDir, "npm"), 0o755);
+			writeConfig(repo, ENABLED_CONFIG);
+			const env = {
+				PATH: `${binDir}:${process.env.PATH}`,
+				RUNNER_TEMP: runnerTemp,
+			};
+			const outputs = {};
+			let swept = false;
+			for (const step of steps) {
+				if (step.if && !stepConditionHolds(step.if, outputs)) continue;
+				if (
+					["sweep-gate", "detect-workspace", "install-cli"].includes(step.id)
+				) {
+					const { result, outputs: own } = runShellStep(step, repo, env);
+					assert.equal(result.status, 0, result.stdout + result.stderr);
+					outputs[step.id] = own;
+				} else if (step.id === "build-cli") {
+					assert.fail("an adopter must not build from source");
+				} else if (step.run?.includes("sweep-completed-chains.mjs")) {
+					const cli = /^\$\{\{ steps\.install-cli\.outputs\.(\w+) \}\}$/.exec(
+						step.env?.PFDSL_CLI ?? "",
+					);
+					assert.ok(cli, "the sweep must receive the selected CLI");
+					writeFileSync(
+						join(repo, ".pfdsl/roadmap.pfdsl"),
+						"---\ntype: roadmap\nartifact:\n  input: { status: done }\n  output: { status: done }\nprocess:\n  work: {}\n---\ninput >> work -> output\n",
+					);
+					mkdirSync(join(repo, "scripts/pfdsl/lib"), { recursive: true });
+					for (const path of [
+						"scripts/pfdsl/sweep-completed-chains.mjs",
+						"scripts/pfdsl/lib/github-issues-config.mjs",
+					]) {
+						copyFileSync(join(root, path), join(repo, path));
+					}
+					const { result } = runShellStep(step, repo, {
+						...env,
+						PFDSL_CLI: outputs["install-cli"][cli[1]],
+					});
+					assert.equal(result.status, 0, result.stdout + result.stderr);
+					assert.doesNotMatch(
+						readFileSync(join(repo, ".pfdsl/roadmap.pfdsl"), "utf8"),
+						/input >> work/,
+					);
+					swept = true;
+				}
+			}
+			assert.equal(swept, true);
+			assert.equal(existsSync(npmLog), !installed);
+			if (!installed) {
+				const [cwd, ...args] = readFileSync(npmLog, "utf8").trim().split("\n");
+				const prefix = args[args.indexOf("--prefix") + 1];
+				assert.ok(prefix.startsWith(`${runnerTemp}/`), args.join(" "));
+				assert.ok(args.includes("@pfdsl/cli"), args.join(" "));
+				assert.ok(cwd, "npm ran");
+			}
+			assert.equal(
+				readFileSync(join(repo, "package.json"), "utf8"),
+				rootManifest,
+			);
+			assert.match(
+				outputs["install-cli"].description,
+				/`@pfdsl\/cli@\d+\.\d+\.\d+`/,
+			);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
