@@ -151,6 +151,8 @@ describe("loadSubflowGraph", () => {
 	// was reached only through extends:, never through subflow: (#638).
 	it.each([
 		["an absolute path", "/abs/child.pfdsl", "absolute"],
+		["a drive-qualified path", "C:\\abs\\child.pfdsl", "absolute"],
+		["a UNC share", "\\\\server\\share\\child.pfdsl", "absolute"],
 		["a URL", "https://example.com/child.pfdsl", "url"],
 	])("reports %s in subflow: as V021 and keeps loading", (_name, ref, reason) => {
 		const docs = makeLoad({
