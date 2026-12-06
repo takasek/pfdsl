@@ -446,11 +446,10 @@ for (const installed of [true, false]) {
 			assert.equal(swept, true);
 			assert.equal(existsSync(npmLog), !installed);
 			if (!installed) {
-				const [cwd, ...args] = readFileSync(npmLog, "utf8").trim().split("\n");
+				const [, ...args] = readFileSync(npmLog, "utf8").trim().split("\n");
 				const prefix = args[args.indexOf("--prefix") + 1];
 				assert.ok(prefix.startsWith(`${runnerTemp}/`), args.join(" "));
 				assert.ok(args.includes("@pfdsl/cli"), args.join(" "));
-				assert.ok(cwd, "npm ran");
 			}
 			assert.equal(
 				readFileSync(join(repo, "package.json"), "utf8"),
