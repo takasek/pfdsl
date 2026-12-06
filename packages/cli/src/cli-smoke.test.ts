@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isDistStale } from "../../../scripts/lib/dist-freshness.mjs";
@@ -126,7 +126,7 @@ describe("dist/cli.js smoke", () => {
 
 	it.skipIf(!distIsCurrent)(
 		"writes output larger than a pipe buffer completely before exiting",
-		() => {
+		async () => {
 			// A piped stdout is written asynchronously, so exiting right after
 			// write() dropped everything past the first 64 KiB.
 			const src = Array.from(
@@ -141,17 +141,29 @@ describe("dist/cli.js smoke", () => {
 			expect(result.status, result.stderr).toBe(0);
 			expect(result.stdout.length).toBeGreaterThan(64 * 1024);
 			expect(result.stdout.trimEnd().endsWith("</svg>")).toBe(true);
-			// A reader that closes early (like `| head`) still ends quietly.
-			const early = spawnSync(
-				"/bin/sh",
-				[
-					"-c",
-					`'${process.execPath}' '${distCli}' render - --format svg | head -c 10 >/dev/null`,
-				],
-				{ input: src, encoding: "utf8" },
-			);
-			expect(early.status).toBe(0);
-			expect(early.stderr).not.toContain("EPIPE");
+			// A reader that closes early (like `| head`) still ends quietly. Close it
+			// here rather than in a shell pipeline, whose status is the reader's,
+			// so the CLI's own exit status is what gets checked.
+			const child = spawn(process.execPath, [
+				distCli,
+				"render",
+				"-",
+				"--format",
+				"svg",
+			]);
+			let stderr = "";
+			child.stderr.setEncoding("utf8");
+			child.stderr.on("data", (chunk: string) => {
+				stderr += chunk;
+			});
+			child.stdout.once("data", () => child.stdout.destroy());
+			child.stdin.end(src);
+			const [code, signal] = await new Promise<
+				[number | null, NodeJS.Signals | null]
+			>((done) => child.on("close", (...exit) => done(exit)));
+			expect(child.stdout.destroyed).toBe(true);
+			expect([code, signal], stderr).toEqual([0, null]);
+			expect(stderr).not.toContain("EPIPE");
 		},
 	);
 });
