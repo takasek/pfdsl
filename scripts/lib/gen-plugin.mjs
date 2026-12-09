@@ -1299,7 +1299,6 @@ export function assembleClaudeAssets({ root, pluginRoot, capabilities, deps }) {
 		targetCapabilityRecord(capabilities, "claude-plugin", "skill:pfdsl").source
 			.generated.target,
 	);
-	deps.writeSkillRefs(root, generatedPfdslSkill);
 	deps.mirrorDir(
 		"pfdsl",
 		dirname(generatedPfdslSkill),

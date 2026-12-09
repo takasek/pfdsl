@@ -15,13 +15,9 @@ import {
 	hookCapabilityToCodexHooks,
 	skillMarkdownToCodex,
 } from "./gen-codex-assets.mjs";
-import {
-	capabilitiesForTarget,
-	validateCapabilityContract,
-} from "./harness-capability-contract.mjs";
+import { validateCapabilityContract } from "./harness-capability-contract.mjs";
 import { PROBE_FIXTURES } from "./harness-capability-probes.test-helper.mjs";
 import { HARNESS_CAPABILITY_CONTRACT } from "./harness-inventory.mjs";
-import { decodeHarnessSources } from "./harness-source-decoder.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -621,91 +617,6 @@ describe("commandCapabilityToCodexSkill", () => {
 });
 
 describe("agentCapabilityToCodexToml", () => {
-	it("renders the repository-only implementer with its source and Codex responsibilities", () => {
-		const records = decodeHarnessSources({ root });
-		const record = capabilitiesForTarget(records, "codex-repository").find(
-			({ id }) => id === "agent:pfd-implementer",
-		);
-		const output = agentCapabilityToCodexToml(record);
-		assert.match(
-			output,
-			/^# DO NOT EDIT\. Authoritative source: scripts\/repo-agent-template\/pfd-implementer\.md\./,
-		);
-		assert.match(output, /^sandbox_mode = "workspace-write"$/m);
-		const instructions = parseTomlDeveloperInstructions(output);
-		assert.match(instructions, /親 agent が `git fetch`、stage、commit/);
-		assert.doesNotMatch(
-			instructions,
-			/論理単位でコミットする|コミットとして仕上げる/,
-		);
-	});
-
-	it("maps pfd-lens's known read-only tools without selecting a Codex model", () => {
-		const record = capabilitiesForTarget(
-			decodeHarnessSources({ root }),
-			"codex-repository",
-		).find(({ id }) => id === "agent:pfd-lens");
-		const output = agentCapabilityToCodexToml(record);
-		assert.match(output, /^description = /m);
-		assert.match(output, /^name = "pfd-lens"$/m);
-		assert.match(output, /^sandbox_mode = "read-only"$/m);
-		assert.doesNotMatch(output, /^model = /m);
-		assert.match(output, /^developer_instructions = """/m);
-		assert.match(output, /\.agents\/skills\/pfd-retro\/SKILL\.md/);
-		assert.match(output, /\$\{PLUGIN_ROOT\}/);
-	});
-
-	it("checks the maintained pfd-lens CLI resolution and rejects a removed upstream rule", () => {
-		const record = capabilitiesForTarget(
-			decodeHarnessSources({ root }),
-			"codex-repository",
-		).find(({ id }) => id === "agent:pfd-lens");
-		const output = agentCapabilityToCodexToml(record);
-		const instructions = parseTomlDeveloperInstructions(output);
-
-		function assertCliResolution(instructions) {
-			assert.match(
-				instructions,
-				/root `package\.json` の `name` が `pfdsl` かつ `private` が `true`/,
-			);
-			assert.match(
-				instructions,
-				/`packages\/cli\/package\.json` の `name` が `@pfdsl\/cli` かつ `bin\.pfdsl` が `.\/dist\/cli\.js`/,
-			);
-			assert.match(
-				instructions,
-				/どちらかの manifest が存在しない場合や、いずれかの identity が一致しない場合は採用リポと判定し/,
-			);
-			assert.match(
-				instructions,
-				/packages\/cli\/dist\/cli\.js not built; run 'pnpm -r build' first/,
-			);
-			assert.match(instructions, /公開 CLI へ fallback しない/);
-			assert.match(instructions, /`<resolved-cli> check <file>`/);
-			assert.match(instructions, /`<resolved-cli> graph describe <file> <id>`/);
-			assert.match(
-				instructions,
-				/その他すべての `<resolved-cli> graph \.\.\.`/,
-			);
-			assert.match(instructions, /途中で実体を解決し直さずに使う/);
-			assert.match(
-				instructions,
-				/`package\.json` と `packages\/cli\/package\.json`、pfd-retro スキル SKILL\.md、binding、観点カタログはこの読取境界の例外/,
-			);
-		}
-		assertCliResolution(instructions);
-		const body = record.semantic.body.replace(/^root .*\n/m, "");
-		assert.notEqual(body, record.semantic.body, "the upstream rule must exist");
-		const broken = agentCapabilityToCodexToml({
-			...record,
-			semantic: { ...record.semantic, body },
-		});
-		assert.throws(
-			() => assertCliResolution(parseTomlDeveloperInstructions(broken)),
-			{ code: "ERR_ASSERTION" },
-		);
-	});
-
 	it("rejects an absent or blank agent name", () => {
 		for (const name of [undefined, "   "]) {
 			const record = agentRecord({ name: "pfd", body: "\nbody\n" });

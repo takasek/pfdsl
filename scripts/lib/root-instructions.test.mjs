@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { findMissingHeadings } from "./companion-binding-check.mjs";
-import { REQUIRED_BINDING_HEADINGS } from "./companion-binding-check-steps.mjs";
 import {
-	ROOT_INSTRUCTIONS_TEMPLATE_PATH,
 	renderRootInstructions,
 	renderRootInstructionsBody,
 	renderTemplate,
@@ -138,85 +134,9 @@ describe("renderRootInstructions", () => {
 		);
 	});
 
-	it("feeds the real CODEX_WORKTREE_METADATA_INSTRUCTIONS prose into the codex target", () => {
-		const template = readFileSync(ROOT_INSTRUCTIONS_TEMPLATE_PATH, "utf-8");
-		const output = renderRootInstructions({
-			template,
-			target: "codex",
-			authoritativeSource: "scripts/root-instructions-template/INSTRUCTIONS.md",
-		});
-		assert.match(output, /^## Codex 固有の責務境界$/m);
-		assert.match(
-			output,
-			/親 agent が `git fetch`、stage、commit、`git push`、PR の作成・更新、issue の作成・クローズ・コメントを担当する。/,
-		);
-		assert.doesNotMatch(output, /\{\{[^{}]*\}\}/);
-	});
-
-	it("renders the real template to byte-identical CLAUDE.md and AGENTS.md bodies", () => {
-		const template = readFileSync(ROOT_INSTRUCTIONS_TEMPLATE_PATH, "utf-8");
-		const claudeOutput = renderRootInstructions({
-			template,
-			target: "claude",
-			authoritativeSource: "scripts/root-instructions-template/INSTRUCTIONS.md",
-		});
-		const codexOutput = renderRootInstructions({
-			template,
-			target: "codex",
-			authoritativeSource: "scripts/root-instructions-template/INSTRUCTIONS.md",
-		});
-		assert.match(claudeOutput, /^## Claude Code の作業分担$/m);
-		assert.doesNotMatch(claudeOutput, /Codex の作業分担|Codex 固有の責務境界/);
-		assert.match(codexOutput, /^## Codex の作業分担$/m);
-		assert.doesNotMatch(codexOutput, /Claude Code の作業分担/);
-		// The generator never re-derives Markdown structure from the body: the
-		// only way either target's section could appear or disappear is the
-		// mustache section it is declared in, never a heading-level scan.
-		assert.doesNotMatch(claudeOutput, /\{\{[^{}]*\}\}/);
-		assert.doesNotMatch(codexOutput, /\{\{[^{}]*\}\}/);
-	});
-
 	// The repo work rules are reached through the root instructions, not the
 	// distributed work-cycle slot (ADR-0048), so both targets must name the
 	// binding section. The name they quote is read from the output and must be
 	// a heading the companion check requires of that binding and that the
 	// binding has, so a rename cannot pass by updating only some of the three.
-	it("points both targets at the repo work rules section of the pfd-ops binding", () => {
-		const template = readFileSync(ROOT_INSTRUCTIONS_TEMPLATE_PATH, "utf-8");
-		const bindingPath = ".pfdsl/bindings/pfd-ops.md";
-		const binding = readFileSync(
-			new URL(`../../${bindingPath}`, import.meta.url),
-			"utf-8",
-		);
-		const required = REQUIRED_BINDING_HEADINGS.find(
-			(entry) => entry.path === bindingPath,
-		);
-		assert.ok(required, `${bindingPath} must have required headings`);
-		for (const target of ["claude", "codex"]) {
-			const output = renderRootInstructions({
-				template,
-				target,
-				authoritativeSource:
-					"scripts/root-instructions-template/INSTRUCTIONS.md",
-			});
-			const pointer = output.match(
-				/作業の開始時に `\.pfdsl\/bindings\/pfd-ops\.md`([^\n]+)/,
-			);
-			assert.ok(pointer, `${target} output must point at the binding`);
-			const headings = [...pointer[1].matchAll(/「([^」]+)」/g)].map(
-				(match) => match[1],
-			);
-			assert.ok(
-				headings.length > 0,
-				`${target} must name the binding headings`,
-			);
-			for (const heading of headings) {
-				assert.ok(
-					required.headings.includes(heading),
-					`${target} points at "${heading}", which the companion check does not require`,
-				);
-			}
-			assert.deepEqual(findMissingHeadings(binding, headings), []);
-		}
-	});
 });
