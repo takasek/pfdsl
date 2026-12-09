@@ -54,20 +54,7 @@ const CODEX_SKILLS_ROOT = `${CODEX_PLUGIN_ROOT}/skills/`;
  * against "can an adopter discharge this?" spends the review's whole budget on
  * text that never makes a claim about this repo's workbench.
  */
-export const SCOPE_EXCLUSIONS = {
-	"plugin/pfdsl/skills/pfdsl/references/spec.md":
-		"the DSL grammar, generated from docs/spec/spec.md",
-	"plugin/pfdsl/skills/pfdsl/references/examples.md":
-		"worked .pfdsl examples, generated from docs/examples/",
-	"plugin/pfdsl/skills/pfdsl/references/samples.md":
-		"sample .pfdsl catalogue, generated from docs/samples/",
-	"plugin/pfdsl-codex/skills/pfdsl/references/spec.md":
-		"the transformed Codex copy of the DSL grammar generated from docs/spec/spec.md",
-	"plugin/pfdsl-codex/skills/pfdsl/references/examples.md":
-		"the transformed Codex copy of worked .pfdsl examples generated from docs/examples/",
-	"plugin/pfdsl-codex/skills/pfdsl/references/samples.md":
-		"the transformed Codex copy of the sample .pfdsl catalogue generated from docs/samples/",
-};
+export const SCOPE_EXCLUSIONS = {};
 
 /** Where the reviewed-state record lives, relative to the repo root. */
 export const RECORD_PATH = "docs/distribution-review/reviewed.json";

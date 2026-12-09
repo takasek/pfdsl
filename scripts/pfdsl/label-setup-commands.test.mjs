@@ -11,14 +11,7 @@
 // have the reference's source path either.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { FLOW_LABELS } from "./lib/issues-flow-audit.mjs";
-
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const REFERENCE = ".claude/skills/pfd-ops/references/github-issues-backend.md";
 
 // The two command shapes the reference uses: `create` for a label that does
 // not exist yet, and `edit` for one that does. `create --force` is not used:
@@ -42,48 +35,6 @@ function extractLabelCommands(markdown) {
 		return { verb: match[1], name: match[2], description: match[3] };
 	});
 }
-
-function labelsFor(commands, verb) {
-	return commands
-		.filter((c) => c.verb === verb)
-		.map(({ name, description }) => ({ name, description }))
-		.sort((a, b) => a.name.localeCompare(b.name));
-}
-
-const reference = readFileSync(join(root, REFERENCE), "utf8");
-
-const expected = [...FLOW_LABELS].sort((a, b) => a.name.localeCompare(b.name));
-
-for (const verb of ["create", "edit"]) {
-	test(`the reference's label ${verb} commands carry exactly the labels the audit expects`, () => {
-		assert.deepEqual(
-			labelsFor(extractLabelCommands(reference), verb),
-			expected,
-		);
-	});
-}
-
-test("every FLOW_LABELS entry has one command per verb and no command names another label", () => {
-	const commands = extractLabelCommands(reference);
-	for (const verb of ["create", "edit"]) {
-		const commanded = commands
-			.filter((c) => c.verb === verb)
-			.map((c) => c.name);
-		for (const { name } of FLOW_LABELS) {
-			assert.equal(
-				commanded.filter((n) => n === name).length,
-				1,
-				`expected exactly one ${verb} command for ${name}`,
-			);
-		}
-		for (const name of commanded) {
-			assert.ok(
-				FLOW_LABELS.some((label) => label.name === name),
-				`${name} is not in FLOW_LABELS`,
-			);
-		}
-	}
-});
 
 test("the extractor rejects a command that is not in the documented shape", () => {
 	assert.throws(

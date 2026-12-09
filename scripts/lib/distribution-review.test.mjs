@@ -188,6 +188,7 @@ describe("unreviewedFiles", () => {
 		];
 		assert.deepEqual(unreviewedFiles(changed), [
 			"plugin/pfdsl/skills/pfd-retro/SKILL.md",
+			"plugin/pfdsl/skills/pfdsl/references/spec.md",
 			"plugin/pfdsl/commands/pfd-init.md",
 		]);
 	});
