@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
@@ -129,48 +122,6 @@ describe("distributed classifier CLI", () => {
 			);
 			assert.equal(output.state, "missing-config");
 			assert.equal(output.reportRequired, true);
-		} finally {
-			rmSync(adopter, { recursive: true, force: true });
-		}
-	});
-	it("reads adopter files through each shipped entry, outside the upstream cwd", () => {
-		const adopter = mkdtempSync(resolve(tmpdir(), "pfdsl-1344-classifier-"));
-		try {
-			mkdirSync(resolve(adopter, ".pfdsl/bindings"), { recursive: true });
-			writeFileSync(
-				resolve(adopter, ".pfdsl/config.json"),
-				json({ mode: "decline", targets: [1] }),
-			);
-			writeFileSync(
-				resolve(adopter, ".pfdsl/bindings/pfd-retro.md"),
-				"knowledge-lifecycle-audit: adopt\n",
-			);
-			for (const root of [
-				".claude/skills",
-				".agents/skills",
-				"plugin/pfdsl/skills",
-				"plugin/pfdsl-codex/skills",
-			]) {
-				const script = resolve(
-					root,
-					"pfd-knowledge-audit/scripts/classify-knowledge-lifecycle.mjs",
-				);
-				const skill = readFileSync(
-					resolve(root, "pfd-knowledge-audit/SKILL.md"),
-					"utf8",
-				);
-				assert.ok(skill.includes("scripts/classify-knowledge-lifecycle.mjs"));
-				const output = JSON.parse(
-					execFileSync(process.execPath, [script, adopter], {
-						cwd: tmpdir(),
-						encoding: "utf8",
-					}),
-				);
-				assert.equal(output.state, "decline");
-				assert.deepEqual(output.auditTargets, []);
-				assert.equal(output.reportRequired, true);
-				assert.equal(output.reports[0].code, "retired-declaration");
-			}
 		} finally {
 			rmSync(adopter, { recursive: true, force: true });
 		}

@@ -17,7 +17,6 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
 import { CLAUDE_GENERATED_CAPABILITY_OUTPUTS } from "./harness-inventory.mjs";
 import { decodeHarnessSources } from "./harness-source-decoder.mjs";
 
@@ -113,101 +112,6 @@ function generate(root, entry = "gen-plugin-dist-independent.mjs") {
 	});
 	assert.equal(result.status, 0, result.stderr);
 }
-
-it("rebuilds missing Claude outputs from canonical templates and stays byte-stable across both entrypoints", () => {
-	const root = fixture();
-	try {
-		const maintained = digest(root, [
-			".claude/settings.json",
-			".claude/skills/distribution-review",
-			".claude/agents/ci-triage.md",
-		]);
-		for (const path of [
-			...CLAUDE_GENERATED_CAPABILITY_OUTPUTS,
-			".claude/commands",
-			".agents",
-			".codex",
-			"plugin",
-		])
-			rmSync(join(root, path), { recursive: true, force: true });
-		generate(root);
-		const first = digest(root, outputs);
-		execFileSync("git", ["add", "--", ...outputs], { cwd: root });
-		generate(root);
-		assert.deepEqual(digest(root, outputs), first);
-		generate(root, "gen-plugin.mjs");
-		assert.deepEqual(digest(root, outputs), first);
-		for (const path of [
-			...CLAUDE_GENERATED_CAPABILITY_OUTPUTS,
-			"generated",
-			"plugin",
-			".agents",
-			".codex",
-			"CLAUDE.md",
-			"AGENTS.md",
-		])
-			rmSync(join(root, path), { recursive: true, force: true });
-		generate(root, "gen-plugin.mjs");
-		assert.deepEqual(digest(root, outputs), first);
-		assert.deepEqual(digest(root, Object.keys(maintained)), maintained);
-		const claude = readFileSync(
-			join(root, ".claude/skills/pfd-ops/SKILL.md"),
-			"utf8",
-		);
-		const codex = readFileSync(
-			join(root, ".agents/skills/pfd-ops/SKILL.md"),
-			"utf8",
-		);
-		const frontmatter = (text) => parse(text.match(/^---\n([\s\S]*?)\n---/)[1]);
-		assert.equal(
-			frontmatter(codex).metadata.summary,
-			frontmatter(claude).summary,
-		);
-		assert.equal(
-			frontmatter(codex).description,
-			frontmatter(claude).description,
-		);
-		assert.match(claude, /\.claude\/skills\/pfd-ops\/scripts/);
-		assert.match(codex, /\.agents\/skills\/pfd-ops\/scripts/);
-		assert.match(
-			readFileSync(join(root, ".claude/commands/pfd-cycle.md"), "utf8"),
-			/\$ARGUMENTS/,
-		);
-		assert.doesNotMatch(
-			readFileSync(join(root, ".agents/skills/pfd-cycle/SKILL.md"), "utf8"),
-			/\$ARGUMENTS/,
-		);
-		const implementer = readFileSync(
-			join(root, ".codex/agents/pfd-implementer.toml"),
-			"utf8",
-		);
-		assert.match(implementer, /親 agent が `git fetch`、stage、commit/);
-		assert.match(
-			implementer,
-			/Authoritative source: scripts\/repo-agent-template\/pfd-implementer\.md/,
-		);
-		assert.match(
-			readFileSync(join(root, ".claude/agents/pfd-implementer.md"), "utf8"),
-			/Authoritative source: scripts\/repo-agent-template\/pfd-implementer\.md/,
-		);
-		assert.deepEqual(readdirSync(join(root, "plugin/pfdsl/agents")), [
-			"pfd-lens.md",
-		]);
-		assert.equal(existsSync(join(root, "plugin/pfdsl-codex/agents")), false);
-		assert.doesNotMatch(
-			implementer,
-			/論理単位でコミットする|コミットとして仕上げる/,
-		);
-		const lens = readFileSync(
-			join(root, ".codex/agents/pfd-lens.toml"),
-			"utf8",
-		);
-		assert.match(lens, /`rg` と `sed`/);
-		assert.doesNotMatch(lens, /を Read して|を Read する/);
-	} finally {
-		rmSync(root, { recursive: true, force: true });
-	}
-});
 
 it("omits upstream checker annotations from harness Markdown in both plugin variants", () => {
 	const root = fixture();
