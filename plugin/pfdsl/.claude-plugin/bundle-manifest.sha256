@@ -1,12 +1,12 @@
-80400bd94ad5eabcf8b8393e30945dcabbf1cd700a27c9474946d53096e0eb47  .claude-plugin/plugin.json
+37d19fd3b970ef511c696135a97c9ea01c775c80ed79be9341269947604a1e8a  .claude-plugin/plugin.json
 
-7002bb642290e9e9c1a2bde23a05fa101bedc94f75ea028054455f3955322ec2  agents/pfd-lens.md
+073bc9a4f5790c66c629d039ffd65dc185645c52cd0ff558bbdb8610b00300c4  agents/pfd-lens.md
 
-856b1fde95654c1f2e08f4d15e3ebea5a59c11f8ffa3d6f4a96d5070dfa4d60e  commands/pfd-cycle.md
+6b03bf023cb30dbd1489191cde5b607f08b840088315cd103f09d7a25394c7bc  commands/pfd-cycle.md
 
-0f2302773f4b69615bb0242890ba3a1e186856a5ffe42fe5233bfc6433ff1e94  commands/pfd-init.md
+6b03bf023cb30dbd1489191cde5b607f08b840088315cd103f09d7a25394c7bc  commands/pfd-init.md
 
-4de6b020934b133ef3fe04e9b8797da9936eea71dfeb0c08ddc5fc7f75347da6  commands/pfd-retro.md
+6b03bf023cb30dbd1489191cde5b607f08b840088315cd103f09d7a25394c7bc  commands/pfd-retro.md
 
 1591034b8322df5d9545f64fa8b15e2267b58eddb35da7e54a08c11bf6d7a67b  hooks/hooks.json
 
@@ -16,19 +16,19 @@
 
 ae6f8cfe03b3df98c89a4b46eb176609cbf2a7c311f0d36f42817eab337ffcf2  hooks/managed-issue-reminder-post-tool-use.mjs
 
-4c47b32b6da9cce4e8b9253067e9182a55c001e2dcac71538369070ab8a34a98  skills/pfd-ecosystem/SKILL.md
+329dbdb024d608a3c2b13d36209ab1f65ba83d1a8afc35fcd3f0c7bbe754fd5d  skills/pfd-ecosystem/SKILL.md
 
-e895452e8fcbca4176557065ee9667702054e60d90d40cd7325bc065e0657292  skills/pfd-ecosystem/references/kind-taxonomy.md
+c33b645c847c2f7fc475dcfb01a062f66de19446d42d4a6fd36a24da05bf768e  skills/pfd-ecosystem/references/kind-taxonomy.md
 
-e07809b079ce3ef3aeb896dc070f3ac507f6fe9eb70e02938c13ca446570ca82  skills/pfd-grill/SKILL.md
+378a4de82704d03646172876716e74a9c00fa1faac26d51bf9474ecd8292f495  skills/pfd-grill/SKILL.md
 
-726fb3855a21fbbd4be778f9a1148d79cc07dffc2f3f974d9d09b25b61883387  skills/pfd-knowledge-audit/SKILL.md
+6c2d6cf9d365d4166a22e9cf4584059df1f881169768fff14e8acd859fe0863a  skills/pfd-knowledge-audit/SKILL.md
 
-edbd5e51f52766c23235f4e9c204ad7cde0f04aaea02ab5bf1ecf8b10385cfba  skills/pfd-knowledge-audit/references/knowledge-lifecycle.md
+e0e9fb51c7c4aa308293926d8b962b9e0371ede3f10f51b4971ed566c011e8fa  skills/pfd-knowledge-audit/references/knowledge-lifecycle.md
 
 f04752e611c9e44812b44ba4c91450983cf093ff8f4c0c741fbd6c9b86867c54  skills/pfd-knowledge-audit/scripts/classify-knowledge-lifecycle.mjs
 
-8199cf6cf6228a1e4fff570cc8c9ada058194533e4d20eb1f8f0fdc29dab250b  skills/pfd-ops/SKILL.md
+a2908f95b1eb0a9ad1558ea5cdd21bdda0db4a296cc116972c6acd74688580ec  skills/pfd-ops/SKILL.md
 
 f39d380685a7e945140f1e729f3ebfc8434a2fd5e39827c89704072ba1403d02  skills/pfd-ops/install/.github/workflows/pfdsl-sweep-completed-chains.yml
 
@@ -56,37 +56,37 @@ f4cec2445f10cde6e900c6f46dd192048d5a794b8f36e7aeeca5f925a17bfa33  skills/pfd-ops
 
 eef482bd28f051b3e2429f0ddb39fd2736a386383610f4a0fa054d4ab7f6ce6b  skills/pfd-ops/install/scripts/pfdsl/sweep-completed-chains.mjs
 
-5d626dbefa393fc3794b8c4558cc9f6323cc210fef89057d24e51e28b5d6cc7d  skills/pfd-ops/references/architecture.md
+d542bc21cd6f9a2c8fb1827b6daedfc8cfbb22ed038e31c4ad9a503fc1040105  skills/pfd-ops/references/architecture.md
 
-60406b59313d1331df2045f7c02cdaed97d541acb0e8675ef1a49e65f0a732f6  skills/pfd-ops/references/file-based-tracker-backend.md
+90541b2f56fcc2ee689c737d1f8abc1d6b263b0c8fc720db03f77d35e2dd2e58  skills/pfd-ops/references/file-based-tracker-backend.md
 
-3f6555559de0f75898d682a36890d52216d4a17bf556d2e6e8934e135fa8ebfd  skills/pfd-ops/references/github-issues-backend.md
+94974c56f0155ef4b41d016dc94d7e7ae939473296636dfe30c5d141bfe91288  skills/pfd-ops/references/github-issues-backend.md
 
-228d188162d8c94214b0cef02400f68da2aa0f213e6ed319a0dd79ea74c9d095  skills/pfd-ops/references/scaffold/bindings/pfd-knowledge-audit.md
+bf1a3366a01fb2f31edb978294edc365842154ae355d96df7d6127969d53501f  skills/pfd-ops/references/scaffold/bindings/pfd-knowledge-audit.md
 
-b381edd53edb8a91189c14f748448ff0e28076c172db5b168f3afd5f844bf02b  skills/pfd-ops/references/scaffold/bindings/pfd-ops.md
+0608677e700eee4347d6f2d86c9a890a38c9a4db6b5ffdf8f1c04b82898b0233  skills/pfd-ops/references/scaffold/bindings/pfd-ops.md
 
-5b53054a045d9d4dc45024899ab1ee0a76e180d0069c9252560e77345fc429b8  skills/pfd-ops/references/scaffold/bindings/pfd-retro-patterns/sample-pattern.md
+585c9eb68fea4e7254b48536c8b9c9148adc2194e3c2403a307de54788a58dfc  skills/pfd-ops/references/scaffold/bindings/pfd-retro-patterns/sample-pattern.md
 
-db28d1c4d020e620dfff58ff8ed073a337c94574d6ef49d7dd1823db02ce4cf5  skills/pfd-ops/references/scaffold/bindings/pfd-retro.md
+7ff821d36ab6174a8df39ef98613c8c93b5e85baa0b2fe0d8054ea2c61a3352a  skills/pfd-ops/references/scaffold/bindings/pfd-retro.md
 
 f4ec3006774decaa4f69538e9e83bd57837da3456a50fe0a9e4f6a2c685fde0a  skills/pfd-ops/references/scaffold/config.json
 
-fb42cc72e4924ae7a77124133fc9bc02a9c4bd5bab756b870467e68c0fbfc6e8  skills/pfd-ops/references/scaffold/pipeline.md
+28b00503269fe7898b06b05b1f157fb5068b2ada5a9b05a0dbf223a0e1b1a79c  skills/pfd-ops/references/scaffold/pipeline.md
 
 3d6a790ab32d00d9f6a04a32d0437ec889c69a3b19d98378af47510383a5c0f7  skills/pfd-ops/references/scaffold/pipeline.pfdsl
 
-5e57e156da631746904a5544c1913f5fa4a46e5f87641cbd2e9f538a6ea9f320  skills/pfd-ops/references/scaffold/review-perspectives.md
+7c4ed57adfc78b8bbeea2e994aa8686dcd08a901090fb72799a46ae96777ecc8  skills/pfd-ops/references/scaffold/review-perspectives.md
 
-259f014b19129e3418d1c3afb531da152a0957a0a180b5dd14db2eea5c6f6278  skills/pfd-ops/references/scaffold/roadmap.md
+0964b0eb5bc53938f22d653dd83dc32273964c4d5e3698e8bfb6f123d884d219  skills/pfd-ops/references/scaffold/roadmap.md
 
 47dac73aaaf8e34970f3fe42ebd92e502e56d332732cecb67bc9f74855f56f13  skills/pfd-ops/references/scaffold/roadmap.pfdsl
 
-7daf68bf079af868cbdc008cfdbecaeeb2eac0b09ebba80c9ab3a1ab43060de1  skills/pfd-ops/references/scaffold/workflow.md
+a9b95b3ac7417e20a7bc78256cedf95032dc74675d840e54222392dd6b8141f6  skills/pfd-ops/references/scaffold/workflow.md
 
 c1328f9dcb946c35f7bba42306324d82929f7031fb52d459c3b2ee12fd904686  skills/pfd-ops/references/scaffold/workflow.pfdsl
 
-b4d77004b809349060d2dfd071018fc903aa89dbb31bd9a050894a60cdea5b8b  skills/pfd-ops/references/work-cycle.md
+8e5c680fb804b793a716306db2936f8364ffd3cb06a0f03089f9cf9cb731e007  skills/pfd-ops/references/work-cycle.md
 
 12fff0efbe4971f019163e5482212bc4b058e895710111f91946e7babe0fc76a  skills/pfd-ops/scripts/check-install-sync.mjs
 
@@ -94,9 +94,9 @@ b4d77004b809349060d2dfd071018fc903aa89dbb31bd9a050894a60cdea5b8b  skills/pfd-ops
 
 c8a84302faab507a4fadfee9ae2d06c4ac89dc64e29dcd7025a65ceebe98162b  skills/pfd-ops/scripts/plugin-version-check.mjs
 
-0bb660f3011d09447f349c7dbf8e4a01fa6ee831672fd2e230a72306af0f2478  skills/pfd-retro/SKILL.md
+979796dc26857b0bcd549fdd6b1132d282bbc8bc5deb93d90ec4da770a6ec29c  skills/pfd-retro/SKILL.md
 
-369918a327022a1812bd577a8328a88c75e272de17840c01e30fa62fb6c75d90  skills/pfd-upstream-report/SKILL.md
+597194f94f0cb62f60cfb425ccbde9cd68a1cf667c02fdcb1bd540d12d85c787  skills/pfd-upstream-report/SKILL.md
 
 46f6afa8f659a54adf467044cf6cbc21a62c8d8b51b574a0c4b60fdbc42a9007  skills/pfdsl/SKILL.md
 

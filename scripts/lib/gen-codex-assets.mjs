@@ -113,6 +113,12 @@ export function addGeneratedMarkdownNotice(source, authoritativeSource) {
 	const frontmatter =
 		source.match(/^---\r?\n(?:[^\r\n]*\r?\n)*?---(?:\r?\n|$)/)?.[0] ?? "";
 	const body = source.slice(frontmatter.length);
+	if (
+		/^description: "?Repository skill\."?$/m.test(frontmatter) &&
+		!body.replace(MARKDOWN_GENERATED_NOTICE, "").trim()
+	) {
+		return frontmatter;
+	}
 	// Only the document header declares ownership; body examples do not.
 	const header = frontmatter + body.split(/\r?\n/, 1)[0];
 	if (generatedMarkdownNoticeCount(header) > 0) {

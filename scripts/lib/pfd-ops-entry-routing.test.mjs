@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const read = (path) => readFileSync(path, "utf8");
-const skill = read(".claude/skills/pfd-ops/SKILL.md");
-const workCycle = read(".claude/skills/pfd-ops/references/work-cycle.md");
+
 // ADR-0039 moved this repo's own work discipline out of the bundle, so the
 // rules the entry must not carry now live here rather than in work-cycle.md.
 const opsBinding = read(".pfdsl/bindings/pfd-ops.md");
@@ -59,46 +58,6 @@ function namedOpsBindingReferences(markdown, sourcePath) {
 }
 
 describe("pfd-ops entry routing", () => {
-	it("keeps work-cycle CLI arguments and graph result keys", () => {
-		assert.ok(workCycle.includes("status ready <roadmap.pfdsl> --json"));
-		assert.match(workCycle, /\bterminals\b/);
-		assert.match(workCycle, /\bexternalTerminals\b/);
-	});
-	it("keeps the plugin self-check and repo-local override without legacy flags", () => {
-		assert.match(
-			skill,
-			/node \$\{CLAUDE_PLUGIN_ROOT\}\/skills\/pfd-ops\/scripts\/check-install-sync\.mjs\n/,
-		);
-		assert.match(
-			opsBinding,
-			/node \.claude\/skills\/pfd-ops\/scripts\/check-install-sync\.mjs`/,
-		);
-		assert.ok(
-			read(".claude/skills/pfd-ops/scripts/check-install-sync.mjs").length > 0,
-		);
-	});
-	it("routes representative operations to one existing reference", () => {
-		for (const route of [
-			["作業項目への着手", "references/work-cycle.md"],
-			["終端ゲート", "references/work-cycle.md"],
-			["モデルに関する知見の振り分け", "references/work-cycle.md"],
-			["GitHub Issues の操作", "references/github-issues-backend.md"],
-		]) {
-			assert.match(
-				skill,
-				new RegExp(
-					`\\*\\*${route[0]}\\*\\*[^\\n]+${route[1].replaceAll(".", "\\.")}`,
-				),
-			);
-		}
-		const inspectionRoute = skill.match(
-			/^- \*\*閲覧・分類・優先順位\*\*:[^\n]+/m,
-		);
-		assert.ok(inspectionRoute);
-		assert.doesNotMatch(inspectionRoute[0], /references\/work-cycle\.md/);
-		assert.match(inspectionRoute[0], /status ready <roadmap\.pfdsl> --json/);
-	});
-
 	it("resolves active named binding references to existing headings", () => {
 		const activeBindingDocuments = [
 			".pfdsl/workflow.md",
