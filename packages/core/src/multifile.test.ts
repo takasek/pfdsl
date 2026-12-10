@@ -101,6 +101,17 @@ describe("resolveRefPath", () => {
 		});
 	});
 
+	it.each([
+		["a drive-qualified path", "C:\\share\\x.pfdsl"],
+		["a forward-slash drive path", "d:/share/x.pfdsl"],
+		["a UNC share", "\\\\server\\share\\x.pfdsl"],
+	])("rejects %s as absolute ([[SPEC_interfile_references]])", (_label, ref) => {
+		expect(resolveRefPath("/proj/a/main.pfdsl", ref)).toEqual({
+			ok: false,
+			reason: "absolute",
+		});
+	});
+
 	it("rejects an absolute path ([[SPEC_interfile_references]])", () => {
 		expect(resolveRefPath("/proj/a/main.pfdsl", "/abs/x.pfdsl")).toEqual({
 			ok: false,
@@ -140,6 +151,8 @@ describe("loadSubflowGraph", () => {
 	// was reached only through extends:, never through subflow: (#638).
 	it.each([
 		["an absolute path", "/abs/child.pfdsl", "absolute"],
+		["a drive-qualified path", "C:\\abs\\child.pfdsl", "absolute"],
+		["a UNC share", "\\\\server\\share\\child.pfdsl", "absolute"],
 		["a URL", "https://example.com/child.pfdsl", "url"],
 	])("reports %s in subflow: as V021 and keeps loading", (_name, ref, reason) => {
 		const docs = makeLoad({
@@ -996,6 +1009,23 @@ describe("loadExtendsChain", () => {
 			"/p/main.pfdsl": { frontmatter: { extends: "/abs/path.yaml" } },
 		});
 		const result = loadExtendsChain("/p/main.pfdsl", docs);
+		expect(result.diagnostics).toHaveLength(1);
+		expect(result.diagnostics[0]!.code).toBe("V026");
+		expect(result.diagnostics[0]!.message).toContain("absolute");
+	});
+
+	it.each([
+		["a drive-qualified path", "C:\\share\\p.yaml"],
+		["a UNC share", "\\\\server\\share\\p.yaml"],
+	])("rejects %s in extends without reading it", (_label, ref) => {
+		const read: string[] = [];
+		const result = loadExtendsChain("/p/main.pfdsl", (path) => {
+			read.push(path);
+			return path === "/p/main.pfdsl"
+				? { frontmatter: { extends: ref } }
+				: { frontmatter: {} };
+		});
+		expect(read).toEqual(["/p/main.pfdsl"]);
 		expect(result.diagnostics).toHaveLength(1);
 		expect(result.diagnostics[0]!.code).toBe("V026");
 		expect(result.diagnostics[0]!.message).toContain("absolute");
