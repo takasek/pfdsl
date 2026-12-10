@@ -68,6 +68,41 @@ export function listInstallFiles(installDir) {
 	return results.sort();
 }
 
+/**
+ * Say why installDir cannot serve as the canonical source, or return null
+ * when it can. An absent or empty install/ is a damaged distribution copy,
+ * not a release that dropped every file: treating it as the latter made
+ * --deploy remove every untouched deployed file and empty the manifest, and
+ * the next check then reported "in sync" (#1615). Every release ships at
+ * least one install/ file, so there is no legitimate empty source to allow.
+ * @param {string} installDir
+ * @returns {string | null}
+ */
+export function installSourceProblem(installDir) {
+	let stats;
+	try {
+		stats = statSync(installDir);
+	} catch {
+		return `the canonical install/ directory does not exist: ${installDir}`;
+	}
+	if (!stats.isDirectory()) {
+		return `the canonical install/ path is not a directory: ${installDir}`;
+	}
+	if (listInstallFiles(installDir).length === 0) {
+		return `the canonical install/ directory contains no files: ${installDir}`;
+	}
+	return null;
+}
+
+function describeInstallSourceProblem(problem) {
+	return (
+		`Refusing to compare or deploy: ${problem}.\n` +
+		"This copy of the pfd-ops skill is incomplete, so every deployed file would look dropped from the release. " +
+		"Nothing was written; deployed files and the deploy manifest are unchanged. " +
+		"Restore or reinstall the plugin (or the repo-local skill copy), then run this check again."
+	);
+}
+
 // Used only for values that must persist across runs (the deploy manifest) —
 // a plain byte comparison can't be used there since the canonical file it
 // would compare against may no longer exist by the time of a later check.
@@ -374,6 +409,10 @@ export function deployInstall(
 	{ overwriteLocalEdits = false, deleteEditedOrphans = false } = {},
 ) {
 	const installDir = resolve(skillRoot, "install");
+	// Before any write: with no source, every manifest entry would read as an
+	// orphan and be removed.
+	const problem = installSourceProblem(installDir);
+	if (problem !== null) throw new Error(describeInstallSourceProblem(problem));
 	const files = listInstallFiles(installDir);
 	const copied = [];
 	const skipped = [];
@@ -896,6 +935,7 @@ async function main() {
 			process.exit(3);
 		}
 	}
+	const sourceProblem = installSourceProblem(resolve(skillRoot, "install"));
 	if (!deployable) {
 		if (args.recordMigration) {
 			console.error(
@@ -938,6 +978,11 @@ async function main() {
 				"Skipped deployment: GitHub Issues is not enabled in this repository.",
 			);
 		}
+	} else if (sourceProblem !== null) {
+		// Checked for the plain check too: compared against an empty source, every
+		// deployed file reads as dropped, and the suggested --deploy would delete them.
+		console.error(describeInstallSourceProblem(sourceProblem));
+		exitCode = 3;
 	} else if (args.deploy) {
 		// Read the pre-deploy state: deployInstall rewrites the manifest and may
 		// delete the very orphans a rename is inferred from.
@@ -985,14 +1030,6 @@ async function main() {
 			orphanSkipped,
 		);
 		if (skipped.length > 0 || orphanSkipped.length > 0) exitCode = 1;
-		if (
-			copied.length === 0 &&
-			skipped.length === 0 &&
-			removed.length === 0 &&
-			orphanSkipped.length === 0
-		) {
-			console.log("Nothing to deploy: install/ is empty.");
-		}
 	} else {
 		const { results, renameCandidates } = checkInstallSync(
 			skillRoot,

@@ -23,6 +23,7 @@ import {
 	classifyTarget,
 	deployInstall,
 	evaluateMigration,
+	installSourceProblem,
 	listInstallFiles,
 	parseArgs,
 	readManifest,
@@ -293,6 +294,39 @@ describe("checkInstallSync rename candidates", () => {
 });
 
 describe("deployInstall", () => {
+	it("throws before writing anything when install/ is missing or empty", () => {
+		const skillRoot = makeSkillRoot();
+		const targetRoot = join(tmp, "target-no-source");
+		deployInstall(skillRoot, targetRoot);
+		const manifestPath = join(
+			targetRoot,
+			".claude/pfd-ops-install-manifest.json",
+		);
+		const manifestBefore = readFileSync(manifestPath, "utf-8");
+		const installDir = join(skillRoot, "install");
+
+		rmSync(installDir, { recursive: true });
+		assert.match(installSourceProblem(installDir), /does not exist/);
+		assert.throws(() => deployInstall(skillRoot, targetRoot), /does not exist/);
+
+		mkdirSync(join(installDir, "sub"), { recursive: true });
+		assert.match(installSourceProblem(installDir), /contains no files/);
+		assert.throws(
+			() => deployInstall(skillRoot, targetRoot, { deleteEditedOrphans: true }),
+			/contains no files/,
+		);
+
+		assert.equal(
+			readFileSync(join(targetRoot, "a.txt"), "utf-8"),
+			"canonical-a",
+		);
+		assert.equal(
+			readFileSync(join(targetRoot, "sub/b.txt"), "utf-8"),
+			"canonical-b",
+		);
+		assert.equal(readFileSync(manifestPath, "utf-8"), manifestBefore);
+	});
+
 	it("updates an unedited deployment and records the installed canonical hash", () => {
 		const skillRoot = makeSkillRoot();
 		const targetRoot = join(tmp, "target-upgrade");
@@ -852,6 +886,78 @@ describe("CLI output", () => {
 		assert.doesNotMatch(stdout, /^ {2}modified:/m);
 		assert.match(stdout, /Run with --deploy to refresh/);
 	});
+
+	// #1615: a distribution copy whose install/ went missing or empty read as a
+	// release that dropped every file, so --deploy removed every untouched
+	// deployed file, emptied the manifest, and the next check said "in sync".
+	for (const [label, breakSource] of [
+		["missing", (installDir) => rmSync(installDir, { recursive: true })],
+		[
+			"empty",
+			(installDir) => {
+				rmSync(installDir, { recursive: true });
+				mkdirSync(join(installDir, "sub"), { recursive: true });
+			},
+		],
+		[
+			"not a directory",
+			(installDir) => {
+				rmSync(installDir, { recursive: true });
+				writeFileSync(installDir, "");
+			},
+		],
+	]) {
+		it(`refuses to check or deploy without writing when install/ is ${label}, and recovers once it is restored`, () => {
+			const skillRoot = makeSkillRoot();
+			const target = join(tmp, `target-source-${label.replace(/ /g, "-")}`);
+			enableGithubIssues(target);
+			writeFile(target, ".git", "gitdir: elsewhere\n");
+			assert.equal(runCli(skillRoot, target, ["--deploy"]).status, 0);
+			const manifestPath = join(
+				target,
+				".claude/pfd-ops-install-manifest.json",
+			);
+			const manifestBefore = readFileSync(manifestPath, "utf-8");
+
+			const installDir = join(skillRoot, "install");
+			const backup = join(tmp, `install-backup-${label.replace(/ /g, "-")}`);
+			mkdirSync(join(backup, "sub"), { recursive: true });
+			copyFileSync(join(installDir, "a.txt"), join(backup, "a.txt"));
+			copyFileSync(join(installDir, "sub/b.txt"), join(backup, "sub/b.txt"));
+			breakSource(installDir);
+
+			for (const extra of [
+				[],
+				["--deploy"],
+				["--deploy", "--delete-edited-orphans"],
+			]) {
+				const result = runCli(skillRoot, target, extra);
+				assert.equal(result.status, 3, extra.join(" "));
+				assert.match(result.stderr, /install\/ directory|install\/ path/);
+				assert.match(result.stderr, /Nothing was written/);
+				assert.doesNotMatch(result.stdout, /in sync|Removed/);
+				assert.equal(
+					readFileSync(join(target, "a.txt"), "utf-8"),
+					"canonical-a",
+				);
+				assert.equal(
+					readFileSync(join(target, "sub/b.txt"), "utf-8"),
+					"canonical-b",
+				);
+				assert.equal(readFileSync(manifestPath, "utf-8"), manifestBefore);
+			}
+
+			rmSync(installDir, { recursive: true, force: true });
+			mkdirSync(join(installDir, "sub"), { recursive: true });
+			copyFileSync(join(backup, "a.txt"), join(installDir, "a.txt"));
+			copyFileSync(join(backup, "sub/b.txt"), join(installDir, "sub/b.txt"));
+			const check = runCli(skillRoot, target);
+			assert.equal(check.status, 0);
+			assert.match(check.stdout, /in sync/);
+			assert.equal(runCli(skillRoot, target, ["--deploy"]).status, 0);
+			assert.equal(readFileSync(manifestPath, "utf-8"), manifestBefore);
+		});
+	}
 
 	it("still deploys into an ordinary adopting repo", () => {
 		// The guard has to leave the case it was never about untouched.
