@@ -4,9 +4,9 @@ import { Documents } from "./documents.mjs";
 
 test("tabs retain their own text and preview while a late render completes", () => {
 	const docs = new Documents();
-	docs.open("a.pfdsl", "[a] -> (p) -> [b]");
+	const { revision } = docs.open("a.pfdsl", "[a] -> (p) -> [b]");
 	docs.open("b.pfdsl", "[c] -> (q) -> [d]");
-	docs.rendered("a.pfdsl", 0, { svg: "A", diagnostics: [] });
+	docs.rendered("a.pfdsl", revision, { svg: "A", diagnostics: [] });
 	assert.equal(docs.active.path, "b.pfdsl");
 	assert.equal(docs.active.render, null);
 	docs.select("a.pfdsl");
@@ -17,12 +17,24 @@ test("tabs retain their own text and preview while a late render completes", () 
 test("older renders cannot replace a newer revision or a reopened tab", () => {
 	const docs = new Documents();
 	const first = docs.open("a.pfdsl", "old");
-	const token = first.revision;
+	const initialRevision = first.revision;
 	docs.edit("a.pfdsl", "new");
-	assert.equal(docs.rendered("a.pfdsl", token, { svg: "old" }), false);
+	const editedRevision = first.revision;
+	docs.rendered("a.pfdsl", editedRevision, { svg: "current" });
+	assert.equal(
+		docs.rendered("a.pfdsl", initialRevision, { svg: "old" }),
+		false,
+	);
+	assert.equal(docs.active.render.svg, "current");
 	docs.close("a.pfdsl", true);
 	docs.open("a.pfdsl", "reopened");
-	assert.equal(docs.rendered("a.pfdsl", token, { svg: "old" }), false);
+	for (const revision of [initialRevision, editedRevision]) {
+		assert.equal(
+			docs.rendered("a.pfdsl", revision, { svg: "from closed tab" }),
+			false,
+		);
+		assert.equal(docs.active.render, null);
+	}
 });
 
 test("editing and switching never write; explicit save writes its captured document", async () => {
@@ -80,8 +92,8 @@ test("failed saves keep the buffer dirty and retain its saved baseline", async (
 test("disk reads begun before save or close-reopen cannot overwrite current state", async () => {
 	const docs = new Documents();
 	docs.open("a.pfdsl", "original");
-	const firstRead = docs.snapshot("a.pfdsl");
 	docs.edit("a.pfdsl", "saved");
+	const firstRead = docs.snapshot("a.pfdsl");
 	await docs.save("a.pfdsl", async () => {});
 	assert.equal(docs.refresh("a.pfdsl", "original", firstRead), "stale");
 	assert.equal(docs.active.text, "saved");

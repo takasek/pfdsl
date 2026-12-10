@@ -275,11 +275,18 @@ mod tests {
     #[test]
     fn lists_only_the_requested_corpus() {
         let fixture = Fixture::new();
+        fs::write(fixture.0.join(".pfdsl/pipeline.pfdsl"), "pipeline").unwrap();
+        fs::write(fixture.0.join(".pfdsl/workflow.pfdsl"), "workflow").unwrap();
         fs::write(fixture.0.join(".pfdsl/other.pfdsl"), "ignored").unwrap();
         fs::write(fixture.0.join("docs/samples/readme.md"), "ignored").unwrap();
         assert_eq!(
             fixture.workspace().documents().unwrap(),
-            vec![".pfdsl/roadmap.pfdsl", "docs/samples/a.pfdsl"]
+            vec![
+                ".pfdsl/pipeline.pfdsl",
+                ".pfdsl/roadmap.pfdsl",
+                ".pfdsl/workflow.pfdsl",
+                "docs/samples/a.pfdsl",
+            ]
         );
     }
 
