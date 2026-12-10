@@ -124,7 +124,6 @@ marketplace更新済みでmilestone未確認なら、残る取得確認とroadma
 ## plugin 配布チェーンの依存
 
 各 process の挙動は description と `location` の実装が一次情報である。
-正本と生成物の区別と再生成の手続きは、workflow.md「生成物の再生成と自動ドリフト検査（gen-skill / gen-plugin / gen-samples / gen-readme-cli）」に従う。
 
 - 同梱対象と四 target の mapping の一次情報は `scripts/lib/harness-inventory.mjs`（`harness_inventory`）である。
   スキル・agent を追加するときは、四 target すべてへ native・transform・intentional exclusion のいずれか一つを宣言する。
