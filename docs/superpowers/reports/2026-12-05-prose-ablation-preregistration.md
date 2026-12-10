@@ -224,3 +224,12 @@ Codex で実行するため、Claude Code の利用上限は使わない。
 - 判定：課題ごとに、P の中央値が Q を 2 点以上上回れば、そのスキルの散文を残す根拠にする。上回らなければ、その課題で開かれた節を削除の候補にし、2a と同じ形で Claude Code 用 bundle（`plugin/pfdsl`）で確かめてから削除する。
 - 削除は配布物の変更なので、配布レビューと生成物の再生成を経て、リリース準備で `reviewed.json` を進める。
 - 所有者の判断に回す規則（データ削除前の確認、権限、公開・push・issue 書込みの承認）は、第 1 段階と同じく削除の候補から外す。
+
+## 事後記録：実行時に補った条件準備（2026-12-10）
+
+この節は、第 1 段階の実行の後に、Codex のレビュー（#1653）の指摘を受けて書き足した。
+上の事前登録の文面には無かったが、実行では次のとおり補っていた。
+判定の規則と結果は変えていない。
+
+- **既定ブランチの検査。** remote を外した clone では、pre-commit が呼ぶ `scripts/hooks/check-default-branch` が `origin/HEAD` を解決できず、コミットが止まる。実行では、各回の clone に、条件コミットだけを指すローカルの参照を置いてこの検査を通した。後のコミットは手元に入れていない。#1678 の「条件と実行環境」に記録がある。
+- **エージェントとコマンドの生成元。** `scripts/lib/harness-inventory.mjs` は、スキルとは別に、`scripts/harness-template/commands/`、`scripts/harness-template/agents/`、`scripts/repo-agent-template/` を Codex 用の出力へ写す。実行では、B・C の条件コミットでこれらの生成元も本文を空にした（`pfd-cycle.md`・`pfd-init.md`・`pfd-retro.md`・`pfd-lens.md`・`pfd-implementer.md`）。予備セッションでは、空の指示文のため Codex がエージェントの登録を見送ったことも確かめている。#1678 の「条件と実行環境」に記録がある。
