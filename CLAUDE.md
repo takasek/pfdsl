@@ -24,26 +24,18 @@ Claude Code のコード変更では自己レビューに加えて別主体の�
 
 ## セットアップ
 
-Claude CodeとCodexのSessionStart hookが、このworktreeのセットアップを検査し、未完了または古い場合は `make setup` を実行する。
-手動でworktreeを作成した場合など、hookによるセットアップが完了していない場合は `make setup` を実行し、`node scripts/setup-completion.mjs check` の成功を確認してから作業する。
-`make setup` は依存関係の準備と、共有hook shim・worktreeのスキルリンクの配置を分ける。
-依存のmarkerが有効ならhook・リンクだけを修復し、依存を再installしない。
-共有hook shimはコミット先worktreeの `scripts/pre-commit` だけを呼ぶ。
-checkout側の `scripts/hooks/check-default-branch` がorigin/HEAD・HEADを検証してdefault branchと不明・異常な参照を拒否し、続いて `scripts/pre-commit` が通常検査を実行する。
-共有shimはcommon dirのlock内で実行可能な一時ファイルをatomicに置換し、setup判定はcheckoutのshimとの完全一致を要求する。
-異なる内容の既存hookとcustom hooksPathを自動上書きしない。
-既存hookが異なる場合は、内容と対象を確認して現行shimへ明示的に置き換えてからsetupする。
-旧checkout・旧shimとの後方互換や自動移行は提供しない。
-Biomeの指摘は自動修正されないため、失敗時は `make format` を実行して再stageする。
-完了判定・依存検査は `scripts/setup-completion.mjs`、共有shimの排他・配置は `scripts/shared-hooks.mjs`、配置と検査の入口は `Makefile` の `setup` / `setup-deps` / `setup-artifacts` / `preflight` を参照する。
+SessionStart hookがセットアップを検査し、未完了なら `make setup` を実行する。
+hookを経ずに作ったworktreeでは、`make setup` を実行し、`node scripts/setup-completion.mjs check` の成功を確認してから作業する。
+`make setup` は内容の異なる既存のGit hookとcustom hooksPathを上書きしない。
+その場合は既存hookの内容と対象を確かめてから、現行のshimへ明示的に置き換える。
+旧checkout・旧shimとの後方互換や自動移行は作らない。
+setupの内部は `Makefile` の `setup` / `preflight`、`scripts/setup-completion.mjs`、`scripts/shared-hooks.mjs` が持つ。
 
 ## 検査コマンド
 
-`make test` と `make typecheck` は依存する `build` を自動実行するため、新規 worktree でもこの全体入口を直接使う。
-単独packageのテストや `dist` を直接読む検査を実行する場合は、必要な `make build` を先に通す。
-`make test` は各パッケージのテストと `scripts/` `hooks/` の `node --test`、import・shell 文字列・CLI 規約の検査を通しで回す。
-`make lint` は Biome、`make typecheck` は型検査、`make coverage` はカバレッジ。
-単一ファイルは `node --test <path>` で直接回せる。
+`make test` と `make typecheck` は `build` を自動実行するので、新規 worktree でも直接使う。
+単独packageのテストや `dist` を直接読む検査の前には `make build` を通す。
+`make lint` は Biome、`make coverage` はカバレッジ、単一ファイルは `node --test <path>` で回す。
 
 ## 文字列の言語
 
@@ -53,11 +45,11 @@ Biomeの指摘は自動修正されないため、失敗時は `make format` を
 
 `description:` / `criteria:` 等の長い文字列は、句読点（。、）の位置でのみ改行してよい。意味の切れ目でない場所での改行は禁止。短い場合は1行に収める。
 
-frontmatter で改行する場合は folded scalar (`>`) を使う。プレーンスカラーや複数行の flow collection を書くと `fmt` が1行へ畳む。`>` の折返し位置は `fmt` / `meta set` / `sort` / `reindex` / `insert-definition` のいずれを通しても保存される（ADR-0037）。継続行のインデント幅は正準化される。保存されないのは、そのフィールド自身の値を書き換えた場合・`>2` のようにインデント指標を付けた場合・シーケンス要素として書いた場合の3つ。
+frontmatter で改行する場合は folded scalar (`>`) を使う。ほかの書き方は `fmt` が1行へ畳む（折返しが保存される範囲は ADR-0037）。
 
 ## Markdown の改行
 
-`.md` の散文は pre-commit の `md-linebreaks` gate が staged ファイルを検査する。改行してよいのは文境界（。！？.:等）のみで、**読点（、）での改行は違反**（.pfdsl の規約より厳しい）。段落は1文=1行か、文境界で折り返す。字下げの有無を問わず散文全体が対象（#770）。コード片・文法記法はフェンスで囲む — フェンス外に置くと散文として検査される。
+`.md` の散文は文境界（。！？.:等）でのみ改行し、**読点（、）では改行しない**（.pfdsl の規約より厳しい）。字下げした行も対象で、コード片・文法記法はフェンスで囲む。pre-commit の `md-linebreaks` gate が staged ファイルを検査する。
 
 ## Markdown の見出し
 
