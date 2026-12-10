@@ -127,4 +127,35 @@ describe("registered diff command", () => {
 			rmSync(directory, { recursive: true, force: true });
 		}
 	});
+
+	it("names the YAML error position of a git ref comparison target", async () => {
+		host.window.showQuickPick.mockResolvedValue({ id: "git" });
+		host.window.showInputBox.mockResolvedValue("HEAD~1");
+		host.spawnSync.mockReturnValue({
+			status: 0,
+			stdout:
+				"---\nartifact:\n  a:\n    label: A\n    description: x: y\n---\na >> p\n",
+		});
+		const postDiff = vi.fn<[DiffReport | null], void>();
+		registerDiff(
+			{ subscriptions: [] } as unknown as vscode.ExtensionContext,
+			postDiff,
+		);
+		host.window.activeTextEditor = {
+			document: {
+				uri: {
+					fsPath: "/repo/main.pfdsl",
+					toString: () => "file:///repo/main.pfdsl",
+				},
+				languageId: "pfdsl",
+				version: 1,
+				getText: () => source("todo", "Build"),
+			},
+		} as vscode.TextEditor;
+		await host.commands.get("pfdsl.diff")!();
+		expect(host.window.showErrorMessage).toHaveBeenCalledWith(
+			"PFDSL: Parse error in comparison target at line 5, column 18: Invalid YAML in front matter: Nested mappings are not allowed in compact mappings",
+		);
+		expect(postDiff).not.toHaveBeenCalled();
+	});
 });

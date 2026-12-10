@@ -1,7 +1,8 @@
 # GUI acceptance execution index
 
 This is a disposable input kit and blank result sheet for [the acceptance plan](../ACCEPTANCE-PLAN.md), not another procedure specification.
-Current candidate identities and implementation evidence are in [the handoff](../ACCEPTANCE-HANDOFF.md); current assignments and blockers belong to [#1445](https://github.com/takasek/pfdsl/issues/1445).
+[The handoff](../ACCEPTANCE-HANDOFF.md) is history: it records the 0.0.18-era candidate and its implementation evidence, not the current candidate.
+The current candidate's identity (artifact SHA-256, source commit and plan commit) and current blockers are recorded on [#1445](https://github.com/takasek/pfdsl/issues/1445) when the candidate is made.
 Preparation rewrites those two links to file URLs in the source checkout; keep that checkout available and verify its plan version against the candidate registration.
 
 Create a NEW directory, then open its copies only:
