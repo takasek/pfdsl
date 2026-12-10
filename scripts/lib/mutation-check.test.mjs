@@ -282,16 +282,36 @@ test("a suite with no tests cannot identify an executed expected test", async (t
 	assert.equal(result.status, "ineffective");
 });
 
-test("timeout kills the whole group so no worker rewrites the restored file", async (t) => {
+test("a timeout stops the listening worker and restores the original bytes", async (t) => {
 	const { cwd, config } = fixture(t, {
-		extra:
-			"if (value === 'bad') { setInterval(() => writeFileSync('value.txt', 'bad\\r\\n'), 20); setTimeout(() => process.exit(0), 30_000); }",
+		extra: `it('cannot reach the old worker after restoration', async () => {
+  const { createConnection, createServer } = await import('node:net');
+  if (value === 'bad') {
+    const server = createServer();
+    server.listen('worker.sock', () => writeFileSync('worker-ready', ''));
+    setTimeout(() => {
+      writeFileSync('worker-exited-normally', '');
+      server.close();
+    }, 30_000);
+  } else if (existsSync('worker-ready')) {
+    await assert.rejects(new Promise((resolve, reject) => {
+      const client = createConnection('worker.sock', () => {
+        client.end();
+        resolve();
+      });
+      client.once('error', reject);
+    }), (error) => ['ECONNREFUSED', 'ENOENT'].includes(error.code));
+  }
+});`,
 	});
 	config.timeoutMs = 10_000;
 	const result = await checkMutation(config, { cwd });
 	const detail = JSON.stringify(result);
 	assert.equal(result.mutated?.error, "Test execution timed out", detail);
+	assert.ok(existsSync(join(cwd, "worker-ready")), "the worker started");
 	assert.equal(result.restored?.success, true, detail);
+	assert.equal(existsSync(join(cwd, "worker-exited-normally")), false);
+	assert.equal(readFileSync(join(cwd, "value.txt"), "utf8"), "good\r\n");
 	assert.equal(result.status, "error", detail);
 });
 
