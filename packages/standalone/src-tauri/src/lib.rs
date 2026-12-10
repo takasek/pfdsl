@@ -95,7 +95,7 @@ pub fn run() {
             exports::choose_export,
             exports::write_export,
             exports::release_export,
-            exports::export_pdf,
+            pdf::export_pdf,
             exit::finish_app_exit,
             exit::exit_listener_ready,
             document_capabilities,
