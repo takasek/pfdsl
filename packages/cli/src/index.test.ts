@@ -237,13 +237,6 @@ describe("command metadata parse surface (#1050)", () => {
 		);
 	});
 
-	it("graph --bogus reports the unknown group flag", async () => {
-		const r = await run(["graph", "--bogus"]);
-		const help = (await run(["graph", "--help"])).stdout;
-		expect(r.exitCode).toBe(2);
-		expect(r.stderr).toBe(`graph: unknown option --bogus\n${help}`);
-	});
-
 	it.each([
 		{ label: "help", argv: ["help"] },
 		{ label: "--version", argv: ["--version"] },
@@ -254,17 +247,6 @@ describe("command metadata parse surface (#1050)", () => {
 		const r = await run([...argv, "--bogus"]);
 		expect(r.exitCode).toBe(2);
 		expect(r.stderr).toContain(`${label}: unknown option --bogus`);
-	});
-
-	it.each([
-		["help"],
-		["--version"],
-		["-V"],
-		["-h"],
-		["--help"],
-	])("%s remains a successful standalone pseudo command", async (word) => {
-		const r = await run([word]);
-		expect(r.exitCode).toBe(0);
 	});
 
 	it.each([
@@ -301,7 +283,7 @@ describe("command metadata parse surface (#1050)", () => {
 
 	it.each(
 		commandTargets,
-	)("$label help documents its arguments and supported flags", async ({
+	)("$label prints its own help with its public arguments and flags", async ({
 		argv,
 		entry,
 		legacyUsage,
@@ -309,8 +291,11 @@ describe("command metadata parse surface (#1050)", () => {
 		const r = await run([...argv, "--help"]);
 		expect(r.exitCode).toBe(0);
 		expect(r.stderr).toBe("");
+		expect(r.stdout).toBe(entry.help);
 		const usageLine = r.stdout.split("\n")[0] ?? "";
 		expect(usageLine).toBe(legacyUsage);
+		if (argv.length === 1)
+			expect(usageLine).toBe(`usage: pfdsl ${entry.synopsis}`);
 		expect(usageFlagNames(usageLine)).toEqual(expectedUsageFlagNames(entry));
 	});
 
@@ -1998,13 +1983,8 @@ describe("check --hints", () => {
 });
 
 describe("version", () => {
-	it("--version prints a semver string", async () => {
-		const r = await run(["--version"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
-	});
-	it("-V prints a semver string", async () => {
-		const r = await run(["-V"]);
+	it.each(["--version", "-V"])("%s prints a semver string", async (word) => {
+		const r = await run([word]);
 		expect(r.exitCode).toBe(0);
 		expect(r.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
 	});
@@ -2055,10 +2035,14 @@ describe("stdin (-)", () => {
 });
 
 describe("help / unknown", () => {
-	it("help prints usage", async () => {
-		const r = await run(["help"]);
+	it.each([
+		"help",
+		"-h",
+		"--help",
+	])("%s prints the top-level help", async (word) => {
+		const r = await run([word]);
 		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toContain("pfdsl");
+		expect(r.stdout).toBe(HELP);
 	});
 	it("unknown command returns 2", async () => {
 		const r = await run(["nonsense"]);
@@ -6676,38 +6660,11 @@ describe("command table / help parity (#902)", () => {
 		expect(listed).toEqual(dispatchable);
 	});
 
-	// Anchored to the first line, not `toContain`: a body copied from the
-	// neighbouring command mentions that command's own path further down (in
-	// an example line), so a substring match can find the expected path in a
-	// body that opens by naming a different command (#953).
-	it.each(
-		COMMAND_GROUPS,
-	)("$name group: every listed subcommand's --help exits 0 with a matching usage line", async (group) => {
-		for (const cmd of group.commands) {
-			const r = await run([group.name, cmd.name, "--help"]);
-			expect(r.exitCode).toBe(0);
-			expect(r.stdout.split("\n")[0]).toMatch(
-				new RegExp(`^usage: pfdsl ${group.name} ${cmd.name}(\\s|$)`),
-			);
-		}
-	});
-
-	it("top-level HELP Commands section names all dispatch with --help", async () => {
+	it("lists every top-level command", () => {
 		const commandsSection =
 			HELP.split("Commands:\n")[1]!.split("\n\nCommand groups")[0]!;
 		const names = namesInListing(commandsSection);
 		expect(names).toEqual(TOP_LEVEL_COMMANDS.map((c) => c.name));
-		for (const name of names) {
-			const r = await run([name, "--help"]);
-			expect(r.exitCode).toBe(0);
-		}
-	});
-
-	it.each(
-		TOP_LEVEL_COMMANDS,
-	)("$name: synopsis matches the first line of its own --help", (entry) => {
-		const firstLine = entry.help.split("\n")[0]!;
-		expect(firstLine).toBe(`usage: pfdsl ${entry.synopsis}`);
 	});
 
 	/** Every entry in either table, paired with the argv path that reaches it. */
@@ -6717,21 +6674,6 @@ describe("command table / help parity (#902)", () => {
 			g.commands.map((entry) => ({ path: [g.name, entry.name], entry })),
 		),
 	];
-
-	// The checks above read the first line of `entry.help`, and separately that
-	// `--help` exits 0 — neither one ties the text `--help` actually prints to
-	// the constant the table holds. A `help:` field pointed at the wrong
-	// constant changes what users read while both checks stay green (#953).
-	it.each(
-		helpPaths.map((h) => [h.path.join(" "), h] as const),
-	)("pfdsl %s --help prints the body its table entry holds", async (_label, {
-		path,
-		entry,
-	}) => {
-		const r = await run([...path, "--help"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toBe(entry.help);
-	});
 
 	// Catches the copy that the usage-line checks cannot: a body duplicated
 	// from a neighbour and then edited only in its first line still documents

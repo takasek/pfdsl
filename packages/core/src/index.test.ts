@@ -231,28 +231,25 @@ describe("public API", () => {
 		).toBe("error");
 	});
 
-	it("parse: parses the sample .pfdsl file without syntax errors", () => {
-		const result = parse(sampleSource);
-		const errors = result.diagnostics.filter((d) => d.severity === "error");
-		expect(errors).toHaveLength(0);
-		expect(result.document.statements.length).toBeGreaterThan(0);
-		expect(result.frontmatter).not.toBeNull();
-	});
-
-	it("normalizeDocument: produces edges without type errors", () => {
-		const { document, frontmatter } = parse(sampleSource);
-		const { edges, diagnostics } = normalizeDocument(document, frontmatter);
-		const errors = diagnostics.filter((d) => d.severity === "error");
-		expect(errors).toHaveLength(0);
-		expect(edges.length).toBeGreaterThan(0);
-	});
-
-	it("validateGraph: sample file passes validation", () => {
-		const { document, frontmatter } = parse(sampleSource);
-		const { edges, nodeKinds } = normalizeDocument(document, frontmatter);
-		const diags = validateGraph(edges, nodeKinds, frontmatter);
-		const errors = diags.filter((d) => d.severity === "error");
-		expect(errors).toHaveLength(0);
+	it("validates the parsed input edge and attributes its missing output to the process", () => {
+		const parsed = parse(
+			"---\nprocess:\n  compile: {label: Compile}\n---\nsource >> compile\n",
+		);
+		expect(parsed.diagnostics).toEqual([]);
+		expect(parsed.frontmatter).toMatchObject({
+			process: { compile: { label: "Compile" } },
+		});
+		const { edges, nodeKinds, diagnostics } = normalizeDocument(
+			parsed.document,
+			parsed.frontmatter,
+		);
+		expect(diagnostics).toEqual([]);
+		expect(edges).toEqual([
+			{ kind: "input", artifact: "source", process: "compile" },
+		]);
+		expect(validateGraph(edges, nodeKinds, parsed.frontmatter)).toMatchObject([
+			{ code: "V003", severity: "warning", nodeIds: ["compile"] },
+		]);
 	});
 
 	it("format: matches golden canonical output for sample file (spec.md's canonical ordering rules)", () => {
@@ -413,21 +410,14 @@ describe("public API", () => {
 
 		// Document#toString({ lineWidth: 0 }) would otherwise collapse a folded
 		// (`>`) scalar's hand-chosen line wraps onto one continuation line (#815).
-		it("preserves a folded scalar's hand-wrapped line breaks", () => {
+		it("preserves a folded scalar's hand-wrapped line breaks across repeated formatting", () => {
 			const src =
 				"---\nartifact:\n  a:\n    description: >\n      Hello\n      world.\n    status: todo\n---\na >> P -> b\n";
 			const { output } = format(src);
 			expect(output).toBe(
 				"---\nartifact:\n  a:\n    description: >\n      Hello\n      world.\n    status: todo\n---\na >> P\nP -> b\n",
 			);
-		});
-
-		it("is idempotent for a folded scalar's hand-wrapped line breaks", () => {
-			const src =
-				"---\nartifact:\n  a:\n    description: >\n      Hello\n      world.\n    status: todo\n---\na >> P -> b\n";
-			const { output: first } = format(src);
-			const { output: second } = format(first);
-			expect(second).toBe(first);
+			expect(format(output).output).toBe(output);
 		});
 
 		// The write path preserves the source's own line ending (#644); a
