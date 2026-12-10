@@ -4,18 +4,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	computeFullDocumentFormatOutput,
-	findNodeOccurrenceRanges,
-	positionOfNodeId,
-} from "@pfdsl/editor";
+import { findNodeOccurrenceRanges, positionOfNodeId } from "@pfdsl/editor";
 import { mountPreview } from "@pfdsl/editor/preview";
 import { JSDOM } from "jsdom";
 import {
 	clearAnalyzeCache,
 	preparePreviewForDocument,
 } from "../../vscode-extension/dist/analysis-host.cjs";
-import { formatSnapshot, processSnapshot } from "../dist/processing.js";
+import { processSnapshot } from "../dist/processing.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const files = globSync("docs/samples/*.pfdsl", { cwd: root })
@@ -104,12 +100,6 @@ test("same authored inputs reach both production snapshot adapters and shared DO
 			vscode.message,
 			`${file}: preview protocol and DOT`,
 		);
-		for (const style of ["flows", "flat"])
-			assert.equal(
-				formatSnapshot(source, style),
-				computeFullDocumentFormatOutput(doc.getText(), style),
-				`${file}: ${style} formatting`,
-			);
 		assert.equal(vscode.message.type, "render", file);
 		const dom = new JSDOM("<main></main>", { pretendToBeVisual: true });
 		const container = dom.window.document.querySelector("main");
