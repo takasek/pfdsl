@@ -297,7 +297,7 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 							`Control+G is absent: ${labels.join(", ")}`,
 						);
 						assert.ok(
-							labels.some((label) => /⌘L/.test(label)),
+							labels.includes("⌘L"),
 							`Command+L is present: ${labels.join(", ")}`,
 						);
 					} else {

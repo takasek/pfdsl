@@ -287,7 +287,7 @@ test("Save As recovery retains target ownership and refuses intervening edits in
 		decisions = ["discard"];
 		uncertain.button.parentElement.querySelector(".close-document").click();
 		await nextTurn();
-		// A manually supplied packet is emitted by the actual native post-publication fault test.
+		// The macOS workflow supplies the packet emitted by the native post-publication fault test.
 		if (process.env.PFDSL_NATIVE_SAVE_RECEIPT) {
 			const packet = JSON.parse(
 				readFileSync(process.env.PFDSL_NATIVE_SAVE_RECEIPT, "utf8"),
@@ -295,7 +295,14 @@ test("Save As recovery retains target ownership and refuses intervening edits in
 			assert.equal(packet.targetWasDirectory, true);
 			assert.equal(packet.observedPublishedContent, packet.buffer);
 
-			selectedDocument = packet.baseline;
+			const original = {
+				...A,
+				id: 25,
+				path: "/source/original.pfdsl",
+				binding: "source:original.pfdsl",
+				identity: "source-inode",
+			};
+			selectedDocument = original;
 			saveTarget = packet.baseline;
 			saveReply = packet.result;
 			await command("open-file");
@@ -303,16 +310,26 @@ test("Save As recovery retains target ownership and refuses intervening edits in
 			nativeFailure.setSource(packet.buffer);
 			await command("save-as");
 			await dialogClick("Replace");
+			const save = calls.findLast((call) => call.command === "save_document");
+			assert.deepEqual(save.args, {
+				id: packet.baseline.id,
+				source: packet.buffer,
+				expected: packet.baseline.revision,
+			});
+			assert.equal(recoveryPath(), packet.baseline.path);
 			assert.match(
 				document.querySelector("#conflicts").textContent,
 				/Content was published/,
 			);
 			// Revision bookkeeping belongs to the DocumentSession unit contract.
 			// The host must retain the original location and dependency-read capability.
-			assert.equal(nativeFailure.location, packet.baseline.path);
-			await nativeFailure.read(packet.baseline.path);
-			assert.equal(calls.at(-1).command, "read_dependency");
-			assert.equal(calls.at(-1).args.id, packet.baseline.id);
+			assert.equal(nativeFailure.button.title, original.path);
+			assert.equal(nativeFailure.location, original.path);
+			await nativeFailure.read("/source/preset.yaml");
+			assert.deepEqual(calls.at(-1), {
+				command: "read_dependency",
+				args: { id: original.id, path: "/source/preset.yaml" },
+			});
 			assert.equal(nativeFailure.getSource(), packet.buffer);
 			assert.equal(isDirty(nativeFailure), true);
 
