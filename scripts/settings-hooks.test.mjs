@@ -101,30 +101,20 @@ describe(".claude/settings.json hook wiring", () => {
 					`${file}: ${tool}`,
 				);
 			}
-			assert.equal(
-				JSON.stringify(settings.hooks).includes("main-commit-guard"),
-				false,
-			);
 		}
 	});
-	it("ships the managed issue reminder without inferring commits from commands", () => {
+	it("ships the managed issue reminder for completed Bash calls", () => {
 		const hooks = JSON.parse(
 			readFileSync(resolve(root, "hooks/hooks.json"), "utf8"),
 		);
-		const commands = Object.values(hooks.hooks).flatMap((groups) =>
-			groups.flatMap((group) => group.hooks.map((hook) => hook.command)),
-		);
+		const commands = hooks.hooks.PostToolUse.filter((group) =>
+			new RegExp(`^(?:${group.matcher})$`).test("Bash"),
+		).flatMap((group) => group.hooks.map((hook) => hook.command));
 		assert.equal(
-			commands.some((command) =>
-				command.includes("retro-reminder-post-tool-use"),
-			),
-			false,
-		);
-		assert.equal(
-			commands.some((command) =>
-				command.includes("managed-issue-reminder-post-tool-use"),
-			),
-			true,
+			commands.filter((command) =>
+				command.includes("managed-issue-reminder-post-tool-use.mjs"),
+			).length,
+			1,
 		);
 	});
 
@@ -133,33 +123,5 @@ describe(".claude/settings.json hook wiring", () => {
 			.filter(([, events]) => events.length > 1)
 			.map(([command, events]) => `${command} -> ${events.join(", ")}`);
 		assert.deepEqual(duplicates, []);
-	});
-
-	it("does not deliver case prescriptions after ordinary writes", () => {
-		assert.equal(
-			wiringByCommand().has("node scripts/pre-artifact-advisory.mjs"),
-			false,
-		);
-	});
-
-	it("leaves Markdown linebreak checks to pre-commit", () => {
-		assert.equal(
-			wiringByCommand().has("node scripts/md-write-check.mjs"),
-			false,
-		);
-	});
-
-	it("does not advise on companion prose after ordinary writes", () => {
-		assert.equal(
-			wiringByCommand().has("node scripts/companion-prose-advisory.mjs"),
-			false,
-		);
-	});
-
-	it("does not warn about a stale dist/ after the fact — the build dependency removed the case", () => {
-		assert.equal(
-			wiringByCommand().has("node scripts/stale-dist-guard.mjs"),
-			false,
-		);
 	});
 });

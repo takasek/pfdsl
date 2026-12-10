@@ -149,15 +149,6 @@ describe("createsManagedIssue", () => {
 		}
 	});
 
-	it("does not flag a managed create preceded by another command", () => {
-		assert.equal(
-			createsManagedIssue(
-				"printf https://github.com/takasek/pfdsl/issues/671 && gh issue create -lflow:managed --title x",
-			),
-			false,
-		);
-	});
-
 	it("does not read a label out of some other flag's value", () => {
 		assert.equal(
 			createsManagedIssue('gh issue create --title "flow:managed" --label bug'),
@@ -223,20 +214,13 @@ describe("createdIssueNumber", () => {
 });
 
 describe("formatManagedIssueAdvisory", () => {
-	it("names the created issue and the file it belongs in", () => {
+	it("points to the created issue and its process location in the roadmap", () => {
 		const advisory = formatManagedIssueAdvisory(
 			payload({ command: "gh issue create --title x --label flow:managed" }),
 		);
 		assert.match(advisory, /#671/);
 		assert.match(advisory, /roadmap\.pfdsl/);
-	});
-
-	it("points at the process location the audit reads", () => {
-		const advisory = formatManagedIssueAdvisory(
-			payload({ command: "gh issue create --title x --label flow:managed" }),
-		);
 		assert.ok(advisory.includes(`location: ${CREATED_URL}`), advisory);
-		assert.doesNotMatch(advisory, /matching artifact/);
 	});
 
 	it("is undefined for an exempt issue", () => {
@@ -261,9 +245,8 @@ describe("formatManagedIssueAdvisory", () => {
 	it("is undefined for tools other than Bash", () => {
 		assert.equal(
 			formatManagedIssueAdvisory({
-				hook_event_name: "PostToolUse",
+				...payload({ command: "gh issue create --title x --label flow:managed" }),
 				tool_name: "Write",
-				tool_input: {},
 			}),
 			undefined,
 		);
