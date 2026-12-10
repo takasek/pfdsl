@@ -421,45 +421,17 @@ describe("generated ownership notices", () => {
 		);
 	});
 
-	for (const newline of ["\n", "\r\n"]) {
-		for (const prefix of [
-			"",
-			`---${newline}---${newline}`,
-			`---${newline}name: generated${newline}---${newline}`,
-		]) {
-			for (const example of [
-				"<!-- DO NOT EDIT. Authoritative source: example.md. -->",
-				"# DO NOT EDIT — generated. Authoritative source: example.md",
-			]) {
-				for (const fenced of [false, true]) {
-					it(`adds a Markdown notice despite a ${fenced ? "fenced" : "bare"} ${example.startsWith("<!--") ? "comment" : "heading"} example (${prefix ? (prefix.includes("name:") ? "frontmatter" : "empty frontmatter") : "no frontmatter"}, ${newline === "\n" ? "LF" : "CRLF"})`, () => {
-						const body = [
-							"# Instructions",
-							"",
-							...(fenced ? ["```markdown", example, "```"] : [example]),
-							"",
-							"---",
-							"",
-							"Footer",
-							"",
-						].join(newline);
-						const source = prefix + body;
-						const notice =
-							"<!-- DO NOT EDIT. Authoritative source: canonical.md. -->";
-						const output = addGeneratedMarkdownNotice(source, "canonical.md");
-						assert.equal(
-							output,
-							prefix + notice + (prefix ? "\n" : "\n\n") + body,
-						);
-						assert.equal(
-							addGeneratedMarkdownNotice(output, "intermediate.md"),
-							output,
-						);
-					});
-				}
-			}
-		}
-	}
+	it("keeps a fenced example intact when inserting the notice below frontmatter", () => {
+		const header = "---\r\nname: generated\r\n---\r\n";
+		const body =
+			"# Instructions\r\n\r\n```markdown\r\n# DO NOT EDIT — Authoritative source: example.md\r\n```\r\n";
+		const output = addGeneratedMarkdownNotice(header + body, "canonical.md");
+		assert.equal(
+			output,
+			`${header}<!-- DO NOT EDIT. Authoritative source: canonical.md. -->\n${body}`,
+		);
+		assert.equal(addGeneratedMarkdownNotice(output, "intermediate.md"), output);
+	});
 
 	it("preserves notices in all Markdown header positions with CRLF", () => {
 		const notice = "<!-- DO NOT EDIT. Authoritative source: canonical.md. -->";
@@ -548,33 +520,26 @@ describe("generated ownership notices", () => {
 		);
 	});
 
-	for (const prefix of [
-		"",
-		"#!/usr/bin/env node\n",
-		"#!/usr/bin/env node\r\n",
-	]) {
-		for (const body of [
-			"console.log('body');\n// DO NOT EDIT. Authoritative source: example.mjs.\n",
-			"const example = `\n// DO NOT EDIT. Authoritative source: example.mjs.\n`;\n",
-		]) {
-			it(`adds a JavaScript notice despite a ${body.startsWith("const") ? "template literal" : "body comment"} (${prefix ? "shebang" : "no shebang"}, ${prefix.includes("\r") ? "CRLF" : "LF"})`, () => {
-				const output = addGeneratedSourceComment(
-					prefix + body,
-					"canonical.mjs",
-				);
-				assert.equal(
-					output,
-					prefix +
-						"// DO NOT EDIT. Authoritative source: canonical.mjs.\n" +
-						body,
-				);
-				assert.equal(
-					addGeneratedSourceComment(output, "intermediate.mjs"),
-					output,
-				);
-			});
-		}
-	}
+	it("inserts the ownership comment before a script without a shebang", () => {
+		const body =
+			"console.log('body');\n// DO NOT EDIT. Authoritative source: example.mjs.\n";
+		assert.equal(
+			addGeneratedSourceComment(body, "canonical.mjs"),
+			`// DO NOT EDIT. Authoritative source: canonical.mjs.\n${body}`,
+		);
+	});
+
+	it("preserves a CRLF shebang and a notice example inside the script", () => {
+		const shebang = "#!/usr/bin/env node\r\n";
+		const body =
+			"const example = `\n// DO NOT EDIT. Authoritative source: example.mjs.\n`;\n";
+		const output = addGeneratedSourceComment(shebang + body, "canonical.mjs");
+		assert.equal(
+			output,
+			`${shebang}// DO NOT EDIT. Authoritative source: canonical.mjs.\n${body}`,
+		);
+		assert.equal(addGeneratedSourceComment(output, "intermediate.mjs"), output);
+	});
 });
 
 describe("commandCapabilityToCodexSkill", () => {

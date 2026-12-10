@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	appendFileSync,
 	cpSync,
 	existsSync,
 	lstatSync,
@@ -114,7 +115,54 @@ it("rebuilds missing Claude outputs from canonical templates and stays byte-stab
 			"plugin",
 		])
 			rmSync(join(root, path), { recursive: true, force: true });
+		const marketplacePath = join(root, ".claude-plugin/marketplace.json");
+		const marketplace = JSON.parse(readFileSync(marketplacePath, "utf8"));
+		marketplace.plugins[0].description = "stale fixture description";
+		writeFileSync(marketplacePath, JSON.stringify(marketplace));
+		appendFileSync(
+			join(root, "docs/quality-guide.md"),
+			"\nUpdated reference fixture.\n",
+		);
 		generate(root);
+
+		const bundle = join(root, "plugin/pfdsl");
+		for (const dir of ["skills", "commands"]) {
+			const expected = readdirSync(join(root, "scripts/harness-template", dir));
+			if (dir === "skills") expected.push("pfdsl");
+			assert.deepEqual(
+				readdirSync(join(bundle, dir)).sort(),
+				expected.sort(),
+				dir,
+			);
+		}
+		const installedScript = "scripts/pfdsl/audit-issues-flow.mjs";
+		assert.deepEqual(
+			readFileSync(join(bundle, "skills/pfd-ops/install", installedScript)),
+			readFileSync(join(root, installedScript)),
+		);
+		assert.match(
+			readFileSync(
+				join(bundle, "skills/pfdsl/references/quality-guide.md"),
+				"utf8",
+			),
+			/Updated reference fixture\./,
+		);
+		const manifest = JSON.parse(
+			readFileSync(join(bundle, ".claude-plugin/plugin.json"), "utf8"),
+		);
+		const cli = JSON.parse(
+			readFileSync(join(root, "packages/cli/package.json"), "utf8"),
+		);
+		assert.equal(manifest.version, cli.version);
+		assert.ok(
+			manifest.description &&
+				manifest.description !== marketplace.plugins[0].description,
+		);
+		marketplace.plugins[0].description = manifest.description;
+		assert.deepEqual(
+			JSON.parse(readFileSync(marketplacePath, "utf8")),
+			marketplace,
+		);
 		const first = digest(root, outputs);
 		execFileSync("git", ["add", "--", ...outputs], { cwd: root });
 		generate(root);
