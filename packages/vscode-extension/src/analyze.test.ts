@@ -123,4 +123,24 @@ describe("diagnosticsForDocument (#1616)", () => {
 			rmSync(d, { recursive: true, force: true });
 		}
 	});
+
+	it("reports a preset missing behind an existing preset with its declaring file", () => {
+		const d = mkdtempSync(join(tmpdir(), "pfdsl-1616-"));
+		try {
+			const path = join(d, "main.pfdsl");
+			const existing = join(d, "existing.yaml");
+			writeFileSync(existing, "extends: missing.yaml\n");
+			const doc = {
+				uri: { scheme: "file", fsPath: path, toString: () => path },
+				version: 1,
+				getText: () => "---\nextends: existing.yaml\n---\na >> p -> b\n",
+			} as unknown as Parameters<typeof diagnosticsForDocument>[0];
+			const v026 = diagnosticsForDocument(doc).filter((x) => x.code === "V026");
+			expect(v026).toHaveLength(1);
+			expect(v026[0]!.message).toContain(existing);
+			expect(v026[0]!.message).toContain(join(d, "missing.yaml"));
+		} finally {
+			rmSync(d, { recursive: true, force: true });
+		}
+	});
 });
