@@ -78,7 +78,7 @@ Require exit 0 and a `referenceResolution.results` entry for each required path 
 For example, `input` above should report `project`, selector `main`, and `C1` for `docs/plan.md`, while `output` should report `develop` and `C2` for the same path.
 For a location without an explicit or inherited reference, verify the source and fixed revision against the context's `basis` even when the model declares no references at all. In this example, `review` uses `project` at `C0`.
 `exists` covers directories as well as files. When the artifact requires a regular file, check the file type at the reported `value` in the same pinned snapshot.
-The published `@pfdsl/cli@0.2.0` and a reference-capable build can print the same version. The published package rejects `--reference-context` and can return `{"ok":true,"missing":[]}` for a file beside the model when the option is omitted. Treat either outcome as unverified and repeat the check with a capable build and the pinned context.
+`@pfdsl/cli` releases before 0.3.0 reject `--reference-context`, and without the option they can return `{"ok":true,"missing":[]}` for a file beside the model. Treat either outcome as unverified and repeat the check with a capable build and the pinned context.
 URL and glob results are explicitly skipped and do not establish artifact existence or satisfy its acceptance criteria.
 Artifacts without locations can establish target identity, but that does not establish completion.
 

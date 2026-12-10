@@ -3682,7 +3682,8 @@ extractionId), its logicalPath, an optional model basis, and target bindings
 is required. This command does not fetch resources or refresh revision selectors.
 Artifact baseRef/ref select a target; process paths use the model basis.
 Explicit artifact references fail when their context or target is unavailable.
-See docs/reference-resolution.md for the complete JSON format and examples.
+The complete JSON format and examples:
+https://github.com/takasek/pfdsl/blob/main/docs/reference-resolution.md
 `;
 
 const HELP_CHECK = `${helpUsage("check", "<file|->", CHECK_OPTIONS)}
