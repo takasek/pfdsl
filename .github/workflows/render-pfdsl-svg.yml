@@ -1,7 +1,8 @@
 name: render pfdsl svg
 
 # Default paths are owned by scripts/lib/operational-svg-contract.mjs.
-# Its contract test checks triggers, input defaults and every execution fallback.
+# Its contract test checks triggers, input defaults, every execution fallback
+# and the preset pathspecs of the publish-time source checks.
 
 on:
   push:
@@ -205,6 +206,9 @@ jobs:
         id: prepare
         env:
           FILE_PATTERNS: ${{ inputs.paths || '.pfdsl/**/*.pfdsl' }}
+          PRESET_PATTERNS: |-
+            .pfdsl/**/*.yaml
+            .pfdsl/**/*.yml
           SOURCE_SHA: ${{ needs.render.outputs.source_sha }}
         run: |
           patterns=()
@@ -215,11 +219,15 @@ jobs:
             echo 'paths must contain at least one pattern' >&2
             exit 1
           fi
+          inputs=("${patterns[@]}")
+          while IFS= read -r pattern; do
+            [[ -z "$pattern" ]] || inputs+=(":(glob)$pattern")
+          done <<< "$PRESET_PATTERNS"
           if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo 'Invalid source revision' >&2
             exit 1
           fi
-          if ! git diff --quiet "$SOURCE_SHA" HEAD -- "${patterns[@]}"; then
+          if ! git diff --quiet "$SOURCE_SHA" HEAD -- "${inputs[@]}"; then
             echo 'PFD files changed during rendering; rerun this workflow' >&2
             exit 1
           fi
@@ -282,6 +290,9 @@ jobs:
           TARGET_BRANCH: ${{ inputs.target-branch || 'main' }}
           SOURCE_SHA: ${{ needs.render.outputs.source_sha }}
           FILE_PATTERNS: ${{ inputs.paths || '.pfdsl/**/*.pfdsl' }}
+          PRESET_PATTERNS: |-
+            .pfdsl/**/*.yaml
+            .pfdsl/**/*.yml
         run: |
           bot_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
           git config user.name "${APP_SLUG}[bot]"
@@ -295,6 +306,9 @@ jobs:
           while IFS= read -r pattern; do
             [[ -z "$pattern" ]] || patterns+=(":(glob)$pattern")
           done <<< "$FILE_PATTERNS"
+          while IFS= read -r pattern; do
+            [[ -z "$pattern" ]] || patterns+=(":(glob)$pattern")
+          done <<< "$PRESET_PATTERNS"
           workspace_dir=$(cd -- "$GITHUB_WORKSPACE" && pwd -P)
           for attempt in 1 2 3; do
             git fetch origin "refs/heads/$TARGET_BRANCH:refs/remotes/origin/$TARGET_BRANCH"

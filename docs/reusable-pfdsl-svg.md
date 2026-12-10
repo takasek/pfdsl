@@ -63,5 +63,5 @@ The `mode` input accepts `pr` or `direct` and defaults to `direct`.
 PR mode creates or updates a branch named `pfdsl-svg/<target-branch>` and opens a PR for human review.
 Direct mode pushes the generated commit to the target branch without creating a PR.
 The App token is created in the publish job, which does not build or run the renderer.
-Direct mode retries a rejected push if the selected PFD files have not changed; if they have changed, the workflow fails so they can be rendered again.
+Direct mode retries a rejected push if the selected PFD files and the `.pfdsl/` YAML presets have not changed; if they have changed, the workflow fails so they can be rendered again.
 The SVG commit does not trigger the sample caller because its push path filter includes only `.pfdsl` and preset YAML files.
