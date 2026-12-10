@@ -72,7 +72,7 @@ Reference-capable builds accept `--reference-context <file>` on check, render, m
 - **Genuinely absent, or below `0.3.0`?** Do **not** run the commands below against it. Substitute a version-pinned `npx @pfdsl/cli@0.3.0 <cmd>` for each `pfdsl <cmd>` below — pinned, not `@latest`, to keep the version deterministic. If the pinned package cannot be obtained, report the required version and the fetch error; do not continue with an older CLI.
 - **Want a persistent global installation?** The user can install or update with `npm install -g @pfdsl/cli@latest`. A global installation is optional and does not replace the version check above.
 
-**Snapshot check.** The published `@pfdsl/cli@0.2.0` can pass a local link check on a same-name file beside the model. A build that supports pinned references can report that same version. When a model declares `baseRef` or an artifact `ref`, or an adapter supplies an external context, run the selected CLI with the model and that pinned context.
+**Snapshot check.** A plain local link check resolves paths beside the model, so it can pass on a same-name file that is not in the pinned snapshot. When a model declares `baseRef` or an artifact `ref`, or an adapter supplies an external context, run the selected CLI with the model and that pinned context.
 
 ```sh
 pfdsl meta check-links model.pfdsl --reference-context context.json --json
