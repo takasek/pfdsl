@@ -1,26 +1,20 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { before, describe, it, mock } from "node:test";
 
-import { checkFile, endsAtBoundary } from "./md-linebreaks.mjs";
+let checkFile;
+let endsAtBoundary;
 
-describe("importing md-linebreaks.mjs has no side effect", () => {
-	it("does not call process.exit merely by being imported", async () => {
-		const originalExit = process.exit;
-		let called = false;
-		process.exit = () => {
-			called = true;
-		};
-		try {
-			// A fresh dynamic import with a cache-busting query would re-run any
-			// top-level code; the static import above already proved this once,
-			// but re-importing here keeps the assertion self-contained and
-			// explicit, per #645's literal complaint about this script.
-			await import("./md-linebreaks.mjs");
-		} finally {
-			process.exit = originalExit;
-		}
-		assert.equal(called, false);
+before(async () => {
+	const exit = mock.method(process, "exit", (code) => {
+		assert.fail(
+			`Importing md-linebreaks terminated the caller with code ${code}`,
+		);
 	});
+	try {
+		({ checkFile, endsAtBoundary } = await import("./md-linebreaks.mjs"));
+	} finally {
+		exit.mock.restore();
+	}
 });
 
 describe("endsAtBoundary", () => {

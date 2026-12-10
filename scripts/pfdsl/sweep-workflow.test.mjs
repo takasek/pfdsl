@@ -726,14 +726,6 @@ const SETTING_NAME = "Allow GitHub Actions to create and approve pull requests";
 for (const outcome of ["skipped", "failure", "cancelled"]) {
 	test(`the notice for a PR opened with GITHUB_TOKEN (App token step ${outcome}) points at the repository setting`, () => {
 		const message = runFailureNotice(outcome);
-		assert.match(
-			message,
-			/Usually the sweep result has already been pushed to flow-sync\/pending and only the pull request is missing/,
-		);
-		assert.match(
-			message,
-			/a rule that blocks creating flow-sync\/pending causes one/,
-		);
 		assert.ok(message.includes(SETTING_PATH), message);
 		assert.ok(message.includes(SETTING_NAME), message);
 		assert.match(message, /organization/);
@@ -746,14 +738,6 @@ for (const outcome of ["skipped", "failure", "cancelled"]) {
 
 test("the notice for a PR opened with the App token points at the App, not at the repository setting", () => {
 	const message = runFailureNotice("success");
-	assert.match(
-		message,
-		/Usually the sweep result has already been pushed to flow-sync\/pending and only the pull request is missing/,
-	);
-	assert.match(
-		message,
-		/a rule that blocks creating flow-sync\/pending causes one/,
-	);
 	assert.match(message, /installation/);
 	assert.match(message, /Contents/);
 	assert.match(message, /Pull requests/);

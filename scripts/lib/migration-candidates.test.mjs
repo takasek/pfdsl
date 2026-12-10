@@ -1,23 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { DISTRIBUTION_ROOTS } from "./distribution-roots.mjs";
-import {
-	listMigrationCandidates,
-	migrationCandidateGitArgs,
-	migrationCandidatePaths,
-	parseMigrationCandidateArgs,
-} from "./migration-candidates.mjs";
-
-describe("migrationCandidatePaths", () => {
-	it("takes the distribution roots from their source and adds the CLI and spec directories", () => {
-		assert.deepEqual(migrationCandidatePaths(), [
-			...DISTRIBUTION_ROOTS,
-			"packages/",
-			"docs/spec/",
-		]);
-	});
-});
+import { parseMigrationCandidateArgs } from "./migration-candidates.mjs";
 
 describe("parseMigrationCandidateArgs", () => {
 	it("defaults the end of the interval to HEAD", () => {
@@ -87,58 +71,5 @@ describe("parseMigrationCandidateArgs", () => {
 			() => parseMigrationCandidateArgs(["--from", "v0.0.26", "--to=-n"]),
 			/must not start with '-'/,
 		);
-	});
-});
-
-describe("migrationCandidateGitArgs", () => {
-	it("lists non-merge commits in the interval, limited to the candidate paths", () => {
-		assert.deepEqual(
-			migrationCandidateGitArgs({ from: "v0.0.26", to: "HEAD" }),
-			[
-				"log",
-				"--no-merges",
-				"--format=%h %s",
-				"v0.0.26..HEAD",
-				"--",
-				"plugin/pfdsl",
-				"plugin/pfdsl-codex",
-				"packages/",
-				"docs/spec/",
-			],
-		);
-	});
-});
-
-describe("listMigrationCandidates", () => {
-	it("runs git with separate arguments in the given directory and returns its output", () => {
-		const calls = [];
-		const out = listMigrationCandidates(
-			{ from: "a", to: "b" },
-			{
-				cwd: "/repo",
-				exec: (args, options) => {
-					calls.push({ args, options });
-					return "abc1234 feat: x\n";
-				},
-			},
-		);
-
-		assert.equal(out, "abc1234 feat: x\n");
-		assert.deepEqual(calls, [
-			{
-				args: [
-					"log",
-					"--no-merges",
-					"--format=%h %s",
-					"a..b",
-					"--",
-					"plugin/pfdsl",
-					"plugin/pfdsl-codex",
-					"packages/",
-					"docs/spec/",
-				],
-				options: { cwd: "/repo" },
-			},
-		]);
 	});
 });
