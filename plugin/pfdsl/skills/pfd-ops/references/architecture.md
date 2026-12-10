@@ -215,6 +215,11 @@ pfdsl 開発リポ固有の例:
 素の `--deploy` はローカル編集がないファイルをコピーし、ローカル編集がない orphan を削除する。`--overwrite-local-edits` は残るパスのローカル編集を canonical で上書きし、`--delete-edited-orphans` は消えるパスのローカル編集ごと削除する。旧ファイルの掃除ではまず素の deploy を実行し、編集済みとして残ったパスだけについて追加 flag の要否を判断する。
 誰も編集していないのに同じファイルが deploy のたびに `Skipped` として残る場合は、旧版から更新した採用先に特有の状態である可能性がある。flag で上書きする前、また上流へ報告する前に、上流リポの [migration guide](https://github.com/takasek/pfdsl/blob/main/docs/migration-guide.md#files-reported-as-skipped-on-every-deploy) の該当節で確かめ方を確認する。
 
+実行中のコピーの `install/` が無い・空・ディレクトリでないとき、GitHub Issues を採用した採用先への検査と `--deploy` は、配置済みファイルとの比較も書込みもせずに exit 3 で終わり、理由を stderr に示す。
+上流リポや canonical が曖昧な target でも比較せずに理由を示し、検査は exit 1、`--deploy` は従来どおり exit 3 で終わる。
+配布コピーの欠損を「canonical が全ファイルを削った」と読むと、未編集の配置済みファイルを削除し manifest を空にした上で、次の検査が in sync と報告してしまうためである。
+完全な配布コピーを戻せば、そのまま検査・再配置できる。
+
 `Possible renames` は canonical 側の rename が新旧パスの `missing` と `orphaned` に分かれて見えている状態を表す。新パスを信用する前に旧パスのローカル編集を引き継ぐ。
 
 上流 main との版差・bundle 内容差は取得も通知もしない。移行が必要かどうかは採用先の `appliedMigration` と実行中 plugin の照合で判断する。旧呼出しとの互換のため `--upstream` は受け付けるが、追加の処理や通知は行わない。

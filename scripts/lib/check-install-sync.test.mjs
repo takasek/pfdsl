@@ -293,6 +293,37 @@ describe("checkInstallSync rename candidates", () => {
 });
 
 describe("deployInstall", () => {
+	it("throws before touching the target when install/ is missing or empty", () => {
+		const skillRoot = makeSkillRoot();
+		const targetRoot = join(tmp, "target-guard");
+		deployInstall(skillRoot, targetRoot);
+		const manifestBefore = readFileSync(
+			join(targetRoot, ".claude/pfd-ops-install-manifest.json"),
+			"utf-8",
+		);
+		rmSync(join(skillRoot, "install"), { recursive: true });
+		assert.throws(() => deployInstall(skillRoot, targetRoot), /does not exist/);
+		mkdirSync(join(skillRoot, "install"));
+		assert.throws(() => deployInstall(skillRoot, targetRoot), /is empty/);
+		rmSync(join(skillRoot, "install"), { recursive: true });
+		writeFileSync(join(skillRoot, "install"), "");
+		assert.throws(
+			() => deployInstall(skillRoot, targetRoot),
+			/is not a directory/,
+		);
+		assert.equal(
+			readFileSync(join(targetRoot, "a.txt"), "utf-8"),
+			"canonical-a",
+		);
+		assert.equal(
+			readFileSync(
+				join(targetRoot, ".claude/pfd-ops-install-manifest.json"),
+				"utf-8",
+			),
+			manifestBefore,
+		);
+	});
+
 	it("updates an unedited deployment and records the installed canonical hash", () => {
 		const skillRoot = makeSkillRoot();
 		const targetRoot = join(tmp, "target-upgrade");
@@ -799,6 +830,17 @@ describe("CLI output", () => {
 		);
 	});
 
+	it("does not report an upstream target in sync when this copy's install/ is missing", () => {
+		const skillRoot = join(tmp, "skill-upstream-no-install");
+		mkdirSync(skillRoot, { recursive: true });
+		const target = makeUpstreamTarget("target-upstream-no-install");
+
+		const { status, stdout, stderr } = runCli(skillRoot, target);
+		assert.equal(status, 1);
+		assert.doesNotMatch(stdout, /in sync/);
+		assert.match(stderr, /install\/ does not exist/);
+	});
+
 	it("points a repo-local run in the upstream repo at the generator, not at the plugin", () => {
 		// In the upstream repo the comparison still says something useful — it is
 		// the gen-install drift check — but the fix is to regenerate the mirror,
@@ -878,6 +920,71 @@ describe("CLI output", () => {
 			"canonical\n",
 		);
 	});
+
+	// A distributed copy whose install/ went missing or empty used to read as
+	// "canonical dropped every file": the deploy removed every unedited file it
+	// had placed and emptied the manifest, and the next check said "in sync".
+	for (const [label, breakInstall] of [
+		["missing", (installDir) => rmSync(installDir, { recursive: true })],
+		[
+			"empty",
+			(installDir) => {
+				rmSync(installDir, { recursive: true });
+				mkdirSync(installDir);
+			},
+		],
+	]) {
+		it(`refuses check and --deploy without writing when install/ is ${label}, and recovers once it is restored`, () => {
+			const skillRoot = makeSkillRoot();
+			const installDir = join(skillRoot, "install");
+			const backup = join(tmp, `install-backup-${label}`);
+			const target = join(tmp, `target-install-${label}`);
+			writeFile(target, ".git", "gitdir: elsewhere\n");
+			enableGithubIssues(target);
+			assert.equal(runCli(skillRoot, target, ["--deploy"]).status, 0);
+			const manifestPath = join(
+				target,
+				".claude/pfd-ops-install-manifest.json",
+			);
+			const manifestBefore = readFileSync(manifestPath, "utf-8");
+
+			mkdirSync(backup, { recursive: true });
+			copyFileSync(join(installDir, "a.txt"), join(backup, "a.txt"));
+			mkdirSync(join(backup, "sub"));
+			copyFileSync(join(installDir, "sub/b.txt"), join(backup, "sub/b.txt"));
+			breakInstall(installDir);
+
+			for (const extra of [[], ["--deploy"]]) {
+				const result = runCli(skillRoot, target, extra);
+				assert.notEqual(result.status, 0, `exit for ${extra}`);
+				assert.match(result.stderr, /install\//);
+				assert.match(
+					result.stderr,
+					new RegExp(label === "missing" ? "does not exist" : "is empty"),
+				);
+				assert.doesNotMatch(result.stdout, /in sync|Removed/);
+				assert.equal(
+					readFileSync(join(target, "a.txt"), "utf-8"),
+					"canonical-a",
+				);
+				assert.equal(
+					readFileSync(join(target, "sub/b.txt"), "utf-8"),
+					"canonical-b",
+				);
+				assert.equal(readFileSync(manifestPath, "utf-8"), manifestBefore);
+			}
+
+			rmSync(installDir, { recursive: true, force: true });
+			mkdirSync(join(installDir, "sub"), { recursive: true });
+			copyFileSync(join(backup, "a.txt"), join(installDir, "a.txt"));
+			copyFileSync(join(backup, "sub/b.txt"), join(installDir, "sub/b.txt"));
+			const check = runCli(skillRoot, target);
+			assert.equal(check.status, 0);
+			assert.match(check.stdout, /in sync/);
+			assert.equal(runCli(skillRoot, target, ["--deploy"]).status, 0);
+			assert.equal(readFileSync(manifestPath, "utf-8"), manifestBefore);
+		});
+	}
 
 	it("uses the containing repository for its declaration and deployed files", () => {
 		const skillRoot = makeSkillRoot();

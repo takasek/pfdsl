@@ -67,6 +67,28 @@ export function listInstallFiles(installDir) {
 	return results.sort();
 }
 
+/**
+ * Why this copy's install/ cannot serve as canonical, or null when it can.
+ * A missing or empty install/ means the distributed copy itself is damaged,
+ * not that canonical dropped every file: treating it as the latter would
+ * remove every unedited deployed file and empty the manifest, after which a
+ * check reports "in sync".
+ * @param {string} installDir
+ * @returns {string | null}
+ */
+export function installSourceProblem(installDir) {
+	if (!existsSync(installDir)) {
+		return `This copy's install/ does not exist (${installDir}).`;
+	}
+	if (!statSync(installDir).isDirectory()) {
+		return `This copy's install/ is not a directory (${installDir}).`;
+	}
+	if (listInstallFiles(installDir).length === 0) {
+		return `This copy's install/ is empty (${installDir}).`;
+	}
+	return null;
+}
+
 // Used only for values that must persist across runs (the deploy manifest) —
 // a plain byte comparison can't be used there since the canonical file it
 // would compare against may no longer exist by the time of a later check.
@@ -373,6 +395,8 @@ export function deployInstall(
 	{ overwriteLocalEdits = false, deleteEditedOrphans = false } = {},
 ) {
 	const installDir = resolve(skillRoot, "install");
+	const problem = installSourceProblem(installDir);
+	if (problem !== null) throw new Error(problem);
 	const files = listInstallFiles(installDir);
 	const copied = [];
 	const skipped = [];
@@ -804,6 +828,15 @@ function reportNonDeployableTarget(
 		if (deployRequested) console.log("Refusing to deploy.");
 		return false;
 	}
+	// Nothing to compare against: an empty listing would read as "in sync".
+	const sourceProblem = installSourceProblem(resolve(skillRoot, "install"));
+	if (sourceProblem !== null) {
+		console.error(
+			`${sourceProblem}\nThe distributed pfd-ops skill is incomplete, so nothing was compared.`,
+		);
+		if (deployRequested) console.log("Refusing to deploy.");
+		return true;
+	}
 	const { results } = checkInstallSync(skillRoot, targetRoot);
 	const issues = results.filter((r) => r.status !== "ok");
 	if (issues.length === 0) {
@@ -895,6 +928,7 @@ async function main() {
 			process.exit(3);
 		}
 	}
+	const sourceProblem = installSourceProblem(resolve(skillRoot, "install"));
 	if (!deployable) {
 		if (args.recordMigration) {
 			console.error(
@@ -937,6 +971,15 @@ async function main() {
 				"Skipped deployment: GitHub Issues is not enabled in this repository.",
 			);
 		}
+	} else if (sourceProblem !== null) {
+		// Before any write, and for a bare check too: with no canonical files,
+		// every deployed file would read as orphaned (deploy removes it) or
+		// unaccounted for (check reports "in sync").
+		console.error(
+			`${sourceProblem}\n` +
+				"The distributed pfd-ops skill is incomplete, so nothing was compared or written. Restore a complete copy (reinstall or update the plugin, or re-copy the skill), then run this again.",
+		);
+		exitCode = 3;
 	} else if (args.deploy) {
 		// Read the pre-deploy state: deployInstall rewrites the manifest and may
 		// delete the very orphans a rename is inferred from.
@@ -984,14 +1027,6 @@ async function main() {
 			orphanSkipped,
 		);
 		if (skipped.length > 0 || orphanSkipped.length > 0) exitCode = 1;
-		if (
-			copied.length === 0 &&
-			skipped.length === 0 &&
-			removed.length === 0 &&
-			orphanSkipped.length === 0
-		) {
-			console.log("Nothing to deploy: install/ is empty.");
-		}
 	} else {
 		const { results, renameCandidates } = checkInstallSync(
 			skillRoot,
