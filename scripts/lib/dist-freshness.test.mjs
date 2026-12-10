@@ -29,77 +29,39 @@ describe("isDistStale", () => {
 		assert.equal(isDistStale(join(root, "dist", "cli.js")), true);
 	});
 
-	it("is fresh when dist is newer than every src file", () => {
-		const srcFile = join(root, "src", "index.ts");
-		const distFile = join(root, "dist", "cli.js");
-		writeFileSync(srcFile, "x");
-		writeFileSync(distFile, "y");
-		const past = new Date(Date.now() - 60_000);
-		const now = new Date();
-		utimesSync(srcFile, past, past);
-		utimesSync(distFile, now, now);
-		assert.equal(isDistStale(distFile), false);
-	});
-
-	it("is stale when a src file was modified after dist was built", () => {
-		const srcFile = join(root, "src", "index.ts");
-		const distFile = join(root, "dist", "cli.js");
-		writeFileSync(distFile, "y");
-		const past = new Date(Date.now() - 60_000);
-		const now = new Date();
-		utimesSync(distFile, past, past);
-		writeFileSync(srcFile, "x");
-		utimesSync(srcFile, now, now);
-		assert.equal(isDistStale(distFile), true);
-	});
-
-	it("is fresh when dist and the newest source have equal mtimes", () => {
-		const srcFile = join(root, "src", "index.ts");
-		const distFile = join(root, "dist", "cli.js");
-		writeFileSync(srcFile, "x");
-		writeFileSync(distFile, "y");
-		const time = new Date("2020-01-01T00:00:00Z");
-		utimesSync(srcFile, time, time);
-		utimesSync(distFile, time, time);
-		assert.equal(isDistStale(distFile), false);
-	});
-
-	it("sees a nested source update even when top-level sources remain older", () => {
-		const srcDir = join(root, "src");
-		const nestedDir = join(srcDir, "nested", "deeper");
-		mkdirSync(nestedDir, { recursive: true });
-		const topLevelFile = join(srcDir, "index.ts");
-		const nestedFile = join(nestedDir, "deep.ts");
-		const distFile = join(root, "dist", "cli.js");
-		const old = new Date("2020-01-01T00:00:00Z");
+	it("is stale only after a source becomes newer than the bundle", () => {
+		const dist = join(root, "dist", "cli.js");
+		const nested = join(root, "src", "nested", "deeper");
+		mkdirSync(nested, { recursive: true });
+		const sources = [
+			join(root, "src", "index.ts"),
+			join(root, "src", "render.ts"),
+			join(nested, "layout.ts"),
+		];
+		const beforeBuild = new Date("2020-01-01T00:00:00Z");
 		const built = new Date("2020-01-02T00:00:00Z");
-		const updated = new Date("2020-01-03T00:00:00Z");
-		for (const file of [topLevelFile, nestedFile, distFile]) {
-			writeFileSync(file, "x");
-			utimesSync(file, old, old);
+		const afterBuild = new Date("2020-01-03T00:00:00Z");
+		for (const path of [dist, ...sources]) {
+			writeFileSync(path, "x");
+			utimesSync(path, beforeBuild, beforeBuild);
 		}
-		utimesSync(distFile, built, built);
-		// Directory timestamps must not substitute for their files' timestamps.
-		for (const dir of [srcDir, join(srcDir, "nested"), nestedDir]) {
-			utimesSync(dir, old, old);
+		utimesSync(dist, built, built);
+		// A directory timestamp does not make unchanged file contents newer.
+		const directories = [
+			join(root, "src"),
+			join(root, "src", "nested"),
+			nested,
+		];
+		for (const dir of directories) utimesSync(dir, afterBuild, afterBuild);
+		assert.equal(isDistStale(dist), false);
+		for (const dir of directories) utimesSync(dir, beforeBuild, beforeBuild);
+		for (const path of sources) {
+			utimesSync(path, built, built);
+			assert.equal(isDistStale(dist), false, `built alongside ${path}`);
+			utimesSync(path, afterBuild, afterBuild);
+			assert.equal(isDistStale(dist), true, `updated ${path}`);
+			utimesSync(path, beforeBuild, beforeBuild);
 		}
-		assert.equal(isDistStale(distFile), false);
-		utimesSync(nestedFile, updated, updated);
-		assert.equal(isDistStale(distFile), true);
-	});
-
-	it("detects staleness from a nested src file", () => {
-		const nestedDir = join(root, "src", "nested");
-		mkdirSync(nestedDir, { recursive: true });
-		const nestedFile = join(nestedDir, "deep.ts");
-		const distFile = join(root, "dist", "cli.js");
-		writeFileSync(distFile, "y");
-		const past = new Date(Date.now() - 60_000);
-		const now = new Date();
-		utimesSync(distFile, past, past);
-		writeFileSync(nestedFile, "x");
-		utimesSync(nestedFile, now, now);
-		assert.equal(isDistStale(distFile), true);
 	});
 
 	it("is fresh when the sibling src/ directory does not exist", () => {
