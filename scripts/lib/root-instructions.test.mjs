@@ -12,47 +12,22 @@ import {
 } from "./root-instructions.mjs";
 
 describe("renderRootInstructionsBody", () => {
-	it("renders the claude-only section and drops the codex-only section", () => {
-		const template =
-			"shared\n{{#claude}}\nclaude-only\n{{/claude}}\n{{#codex}}\ncodex-only\n{{/codex}}\n";
-		const output = renderRootInstructionsBody({ template, target: "claude" });
-		assert.match(output, /claude-only/);
-		assert.doesNotMatch(output, /codex-only/);
-	});
-
-	it("renders the codex-only section and drops the claude-only section", () => {
-		const template =
-			"shared\n{{#claude}}\nclaude-only\n{{/claude}}\n{{#codex}}\ncodex-only\n{{/codex}}\n";
-		const output = renderRootInstructionsBody({ template, target: "codex" });
-		assert.match(output, /codex-only/);
-		assert.doesNotMatch(output, /claude-only/);
-	});
+	const template =
+		"shared\n{{#claude}}\nclaude-only\n{{/claude}}\n{{#codex}}\ncodex-only\n{{/codex}}\n";
+	for (const target of ["claude", "codex"]) {
+		it(`renders shared content and the ${target} section`, () => {
+			assert.equal(
+				renderRootInstructionsBody({ template, target }),
+				`shared\n${target}-only\n`,
+			);
+		});
+	}
 
 	it("rejects an unsupported target", () => {
 		assert.throws(
 			() => renderRootInstructionsBody({ template: "x", target: "other" }),
 			/unsupported target other/,
 		);
-	});
-
-	it("renders Markdown-significant characters unescaped through the triple-mustache codex variable", () => {
-		const template =
-			"{{#codex}}{{{codexWorktreeMetadataInstructions}}}{{/codex}}";
-		const output = renderRootInstructionsBody({ template, target: "codex" });
-		assert.match(output, /`git fetch`/);
-		assert.doesNotMatch(output, /&#x60;|&amp;|&lt;|&gt;/);
-	});
-
-	// Confirms the previous test is not vacuous: reverting the template to the
-	// escaped double-mustache form must make an equivalent character-preserving
-	// assertion fail, proving the render pipeline's default HTML escaper is
-	// still active and only bypassed where `{{{...}}}` says so.
-	it("would escape the same characters if the template used the double-mustache form", () => {
-		const template =
-			"{{#codex}}{{codexWorktreeMetadataInstructions}}{{/codex}}";
-		const output = renderRootInstructionsBody({ template, target: "codex" });
-		assert.doesNotMatch(output, /`git fetch`/);
-		assert.match(output, /&#x60;git fetch&#x60;/);
 	});
 });
 
@@ -114,13 +89,14 @@ describe("renderTemplate", () => {
 		);
 	});
 
-	it("passes through a rendered document with no residual template syntax", () => {
+	it("preserves Markdown in interpolated instructions", () => {
+		const note = "Run `tool --format=<name>` & inspect the output.";
 		assert.equal(
 			renderTemplate({
 				template: "{{#codex}}{{{note}}}{{/codex}}",
-				view: { codex: true, note: "plain prose" },
+				view: { codex: true, note },
 			}),
-			"plain prose",
+			note,
 		);
 	});
 });
@@ -138,42 +114,17 @@ describe("renderRootInstructions", () => {
 		);
 	});
 
-	it("feeds the real CODEX_WORKTREE_METADATA_INSTRUCTIONS prose into the codex target", () => {
-		const template = readFileSync(ROOT_INSTRUCTIONS_TEMPLATE_PATH, "utf-8");
-		const output = renderRootInstructions({
-			template,
+	it("includes the worktree instructions verbatim in the real Codex template only", () => {
+		const template = readFileSync(ROOT_INSTRUCTIONS_TEMPLATE_PATH, "utf8");
+		const instructions = renderRootInstructionsBody({
+			template: "{{{codexWorktreeMetadataInstructions}}}",
 			target: "codex",
-			authoritativeSource: "scripts/root-instructions-template/INSTRUCTIONS.md",
 		});
-		assert.match(output, /^## Codex 固有の責務境界$/m);
-		assert.match(
-			output,
-			/親 agent が `git fetch`、stage、commit、`git push`、PR の作成・更新、issue の作成・クローズ・コメントを担当する。/,
-		);
-		assert.doesNotMatch(output, /\{\{[^{}]*\}\}/);
-	});
-
-	it("renders the real template to byte-identical CLAUDE.md and AGENTS.md bodies", () => {
-		const template = readFileSync(ROOT_INSTRUCTIONS_TEMPLATE_PATH, "utf-8");
-		const claudeOutput = renderRootInstructions({
-			template,
-			target: "claude",
-			authoritativeSource: "scripts/root-instructions-template/INSTRUCTIONS.md",
-		});
-		const codexOutput = renderRootInstructions({
-			template,
-			target: "codex",
-			authoritativeSource: "scripts/root-instructions-template/INSTRUCTIONS.md",
-		});
-		assert.match(claudeOutput, /^## Claude Code の作業分担$/m);
-		assert.doesNotMatch(claudeOutput, /Codex の作業分担|Codex 固有の責務境界/);
-		assert.match(codexOutput, /^## Codex の作業分担$/m);
-		assert.doesNotMatch(codexOutput, /Claude Code の作業分担/);
-		// The generator never re-derives Markdown structure from the body: the
-		// only way either target's section could appear or disappear is the
-		// mustache section it is declared in, never a heading-level scan.
-		assert.doesNotMatch(claudeOutput, /\{\{[^{}]*\}\}/);
-		assert.doesNotMatch(codexOutput, /\{\{[^{}]*\}\}/);
+		assert.ok(instructions.trim().length > 0);
+		const codex = renderRootInstructionsBody({ template, target: "codex" });
+		const claude = renderRootInstructionsBody({ template, target: "claude" });
+		assert.ok(codex.includes(instructions));
+		assert.ok(!claude.includes(instructions));
 	});
 
 	// The repo work rules are reached through the root instructions, not the
@@ -199,21 +150,16 @@ describe("renderRootInstructions", () => {
 				authoritativeSource:
 					"scripts/root-instructions-template/INSTRUCTIONS.md",
 			});
-			const pointer = output.match(
-				/作業の開始時に `\.pfdsl\/bindings\/pfd-ops\.md`([^\n]+)/,
-			);
-			assert.ok(pointer, `${target} output must point at the binding`);
-			const headings = [...pointer[1].matchAll(/「([^」]+)」/g)].map(
-				(match) => match[1],
-			);
-			assert.ok(
-				headings.length > 0,
-				`${target} must name the binding headings`,
-			);
-			for (const heading of headings) {
+			const headings = output.split("\n").flatMap((line) => {
+				const [, reference] = line.split(`\`${bindingPath}\``);
+				return [...(reference ?? "").matchAll(/「([^」]+)」/g)].map(
+					(match) => match[1],
+				);
+			});
+			for (const heading of required.headings) {
 				assert.ok(
-					required.headings.includes(heading),
-					`${target} points at "${heading}", which the companion check does not require`,
+					headings.includes(heading),
+					`${target} must point at "${heading}"`,
 				);
 			}
 			assert.deepEqual(findMissingHeadings(binding, headings), []);

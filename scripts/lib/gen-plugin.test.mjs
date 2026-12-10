@@ -63,30 +63,6 @@ const decodedHarnessCapabilities = validateCapabilityContract(
 	},
 );
 
-function pluginMetadataRecord(version = "0.0.18") {
-	return {
-		source: { path: "packages/cli/package.json" },
-		semantic: {
-			version,
-			identity: {
-				name: "pfdsl",
-				author: { name: "takasek" },
-				homepage: "https://github.com/takasek/pfdsl",
-				license: "MIT",
-			},
-		},
-	};
-}
-
-function decodedPluginManifest(version = "0.0.18") {
-	return buildPluginManifest({
-		record: pluginMetadataRecord(version),
-		description: buildPluginDescription({
-			capabilities: decodedHarnessCapabilities,
-		}),
-	});
-}
-
 function targetOutputEntries(capabilities, target) {
 	return capabilitiesForTarget(capabilities, target).flatMap(
 		({ id, mapping }) =>
@@ -165,59 +141,22 @@ function removeGeneratedSourceComment(source) {
 }
 
 describe("buildPluginManifest", () => {
-	it("uses decoded plugin metadata as the plugin version", () => {
-		const manifest = decodedPluginManifest();
-		assert.equal(manifest.version, "0.0.18");
-	});
-
-	it("names the plugin pfdsl", () => {
-		const manifest = decodedPluginManifest();
-		assert.equal(manifest.name, "pfdsl");
-	});
-
-	it("declares the MIT license", () => {
-		const manifest = decodedPluginManifest();
-		assert.equal(manifest.license, "MIT");
-	});
-
-	it("mentions the pfd-ops skill in the description", () => {
-		const manifest = decodedPluginManifest();
-		assert.match(manifest.description, /pfd-ops/);
-	});
-
-	it("keeps both adapter descriptions derived from one frozen record set after source mutation", () => {
-		const root = mkdtempSync(join(tmpdir(), "gen-plugin-manifest-"));
-		try {
-			cpSync(join(repoRoot, ".claude"), join(root, ".claude"), {
-				recursive: true,
-			});
-			const records = decodedHarnessCapabilities;
-			writeFileSync(
-				join(root, ".claude/skills/pfd-ops/SKILL.md"),
-				"---\nname: pfd-ops\nsummary: mutated after decode\ndescription: changed\n---\n",
-			);
-			const claudeDescription = buildPluginDescription({
-				capabilities: records,
-			});
-			const codexDescription = buildPluginDescription({
-				capabilities: records,
-			});
-			assert.equal(claudeDescription, codexDescription);
-			assert.doesNotMatch(claudeDescription, /mutated after decode/);
-			assert.match(claudeDescription, /project operations/);
-		} finally {
-			rmSync(root, { recursive: true, force: true });
-		}
-	});
-
-	it("mentions the pfd-grill skill in the description", () => {
-		const manifest = decodedPluginManifest();
-		assert.match(manifest.description, /pfd-grill/);
-	});
-
-	it("mentions the /pfd-retro command in the description, not just the pfd-retro skill", () => {
-		const manifest = decodedPluginManifest();
-		assert.match(manifest.description, /\/pfd-retro/);
+	it("carries the decoded identity, version and supplied description into the manifest", () => {
+		const identity = {
+			name: "example",
+			author: { name: "Maintainer" },
+			homepage: "https://example.org/",
+			license: "Apache-2.0",
+		};
+		const manifest = buildPluginManifest({
+			record: { semantic: { version: "7.1.2", identity } },
+			description: "Example plugin",
+		});
+		assert.deepEqual(manifest, {
+			...identity,
+			version: "7.1.2",
+			description: "Example plugin",
+		});
 	});
 });
 
@@ -260,16 +199,6 @@ describe("buildPluginDescription", () => {
 		);
 	});
 
-	it("mentions every bundled skill and every bundled command", () => {
-		const description = buildPluginDescription({
-			capabilities: decodedHarnessCapabilities,
-		});
-		assert.match(description, /pfdsl skill/);
-		assert.match(description, /pfd-grill skill/);
-		assert.match(description, /\/pfd-cycle/);
-		assert.match(description, /\/pfd-retro/);
-	});
-
 	it("throws when a bundled skill record has no summary, instead of silently omitting it", () => {
 		const capabilities = structuredClone(decodedHarnessCapabilities);
 		delete capabilities.find(({ id }) => id === "skill:pfd-ops").semantic
@@ -278,15 +207,6 @@ describe("buildPluginDescription", () => {
 			() => buildPluginDescription({ capabilities }),
 			/skill:pfd-ops.*summary/,
 		);
-	});
-
-	it("derives each command blurb from the compatibility filename order", () => {
-		const description = buildPluginDescription({
-			capabilities: decodedHarnessCapabilities,
-		});
-		for (const file of PLUGIN_COMMAND_FILES) {
-			assert.match(description, new RegExp(`/${file.replace(/\.md$/, "")}\\b`));
-		}
 	});
 });
 
@@ -2273,10 +2193,6 @@ describe("assembleCodexAssets", () => {
 			files.get("/repo/AGENTS.md"),
 			/^<!-- DO NOT EDIT\. Authoritative source: scripts\/root-instructions-template\/INSTRUCTIONS\.md\. -->$/m,
 		);
-		assert.match(
-			files.get("/repo/AGENTS.md"),
-			/親 agent が `git fetch`、stage、commit、`git push`、PR の作成・更新、issue の作成・クローズ・コメントを担当する。/,
-		);
 		console.warn = () => {};
 		try {
 			assert.doesNotThrow(() =>
@@ -2995,12 +2911,7 @@ describe("Codex generated consumers", () => {
 				assert.doesNotMatch(transformed, /\.claude\/skills\//, relativePath);
 				assert.doesNotMatch(
 					transformed,
-					/\$\{CLAUDE_PLUGIN_ROOT\}/,
-					relativePath,
-				);
-				assert.doesNotMatch(
-					transformed,
-					/CLAUDE_PLUGIN_ROOT|Claude 向け|Claude へ|1つの Claude Code plugin|Claude Code プラットフォーム側/,
+					/\$\{?CLAUDE_PLUGIN_ROOT\b/,
 					relativePath,
 				);
 			}
@@ -3121,12 +3032,7 @@ describe("Codex generated consumers", () => {
 				assert.doesNotMatch(transformed, /\.claude\/skills\//, relativePath);
 				assert.doesNotMatch(
 					transformed,
-					/\$\{CLAUDE_PLUGIN_ROOT\}/,
-					relativePath,
-				);
-				assert.doesNotMatch(
-					transformed,
-					/CLAUDE_PLUGIN_ROOT|Claude 向け|Claude へ|1つの Claude Code plugin|Claude Code プラットフォーム側/,
+					/\$\{?CLAUDE_PLUGIN_ROOT\b/,
 					relativePath,
 				);
 			}

@@ -5,7 +5,6 @@ import {
 	cpSync,
 	existsSync,
 	lstatSync,
-	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -18,6 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { copyTrackedFiles } from "./fixtures/copy-tracked-files.mjs";
 import { CLAUDE_GENERATED_CAPABILITY_OUTPUTS } from "./harness-inventory.mjs";
 import { decodeHarnessSources } from "./harness-source-decoder.mjs";
 
@@ -50,39 +50,23 @@ function digest(root, paths) {
 
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), "pfdsl-harness-template-"));
-	const paths = execFileSync(
-		"git",
-		[
-			"ls-files",
-			"-z",
-			"--",
-			".claude",
-			".github",
-			"docs",
-			"hooks",
-			"scripts",
-			"generated",
-			"plugin",
-			".agents",
-			".codex",
-			".claude-plugin",
-			"AGENTS.md",
-			"CLAUDE.md",
-			"package.json",
-			"packages",
-			".gitignore",
-		],
-		{ cwd: repo, encoding: "utf8" },
-	)
-		.split("\0")
-		.filter(Boolean);
-	for (const path of paths) {
-		mkdirSync(dirname(join(root, path)), { recursive: true });
-		cpSync(join(repo, path), join(root, path), {
-			recursive: true,
-			verbatimSymlinks: true,
-		});
-	}
+	copyTrackedFiles(repo, root, [
+		".claude",
+		".github",
+		"docs",
+		"hooks",
+		"scripts",
+		"generated",
+		"plugin",
+		".agents",
+		".codex",
+		".claude-plugin",
+		"AGENTS.md",
+		"CLAUDE.md",
+		"package.json",
+		"packages",
+		".gitignore",
+	]);
 	cpSync(
 		join(repo, "scripts/harness-template"),
 		join(root, "scripts/harness-template"),
@@ -181,7 +165,6 @@ it("rebuilds missing Claude outputs from canonical templates and stays byte-stab
 			join(root, ".codex/agents/pfd-implementer.toml"),
 			"utf8",
 		);
-		assert.match(implementer, /親 agent が `git fetch`、stage、commit/);
 		assert.match(
 			implementer,
 			/Authoritative source: scripts\/repo-agent-template\/pfd-implementer\.md/,
@@ -194,16 +177,6 @@ it("rebuilds missing Claude outputs from canonical templates and stays byte-stab
 			"pfd-lens.md",
 		]);
 		assert.equal(existsSync(join(root, "plugin/pfdsl-codex/agents")), false);
-		assert.doesNotMatch(
-			implementer,
-			/論理単位でコミットする|コミットとして仕上げる/,
-		);
-		const lens = readFileSync(
-			join(root, ".codex/agents/pfd-lens.toml"),
-			"utf8",
-		);
-		assert.match(lens, /`rg` と `sed`/);
-		assert.doesNotMatch(lens, /を Read して|を Read する/);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

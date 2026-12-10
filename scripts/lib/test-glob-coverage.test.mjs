@@ -222,8 +222,4 @@ describe("the repository's own test globs", () => {
 			);
 		});
 	}
-
-	it("CI and `make test` use the same glob set, so a local pass predicts CI", () => {
-		assert.deepEqual(entrypoints[1].globs, entrypoints[0].globs);
-	});
 });

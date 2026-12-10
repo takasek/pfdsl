@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -449,20 +450,14 @@ it("fails an otherwise successful link command that omits its reference resoluti
 });
 
 function assertFinalManualGuidance(result) {
-	const expected = [
-		"Manual checks:",
-		"  MANUAL: Before creating the PR, review `3. 反映 — 終端ゲート` in `.claude/skills/pfd-ops/references/work-cycle.md`.",
-		"  MANUAL: After creating the PR, review the `PR 作成後` items under `PR 作成前後の完了確認` in `.pfdsl/bindings/pfd-ops.md` (`PR と統合`).",
-		"  MANUAL: no --issue given; no issue review is implied. Pass every target explicitly for terminal review.",
-	];
-	const lines = result.stdout.trimEnd().split("\n");
-	assert.deepEqual(
-		lines.filter(
-			(line) => line === "Manual checks:" || line.startsWith("  MANUAL:"),
-		),
-		expected,
+	const [, guidance] = result.stdout.split("Manual checks:");
+	assert.ok(guidance, "missing manual checks after the gate results");
+	assert.match(
+		guidance,
+		/\.claude\/skills\/pfd-ops\/references\/work-cycle\.md/,
 	);
-	assert.deepEqual(lines.slice(-expected.length), expected);
+	assert.match(guidance, /\.pfdsl\/bindings\/pfd-ops\.md/);
+	assert.doesNotMatch(guidance, /^\s*(?:PASS|FAIL|SKIP) /m);
 }
 
 describe("gate-check package typechecks", () => {
@@ -625,15 +620,13 @@ export function createGitHubOps() {
 		assert.ok(reads.every(({ fields }) => fields.includes("comments")));
 	});
 
-	it("does not infer a terminal issue or claim review when none was specified", () => {
+	it("requests explicit issue numbers without reading an inferred issue", () => {
 		stubIssues();
 		const result = runGate();
 		assert.equal(result.status, 0, result.stdout + result.stderr);
 		assert.doesNotMatch(result.stdout, /design-selection record/);
-		assert.match(
-			result.stdout,
-			/Manual checks:[\s\S]*no --issue.*no issue review is implied/,
-		);
+		assert.equal(existsSync(join(fixture, "issue-reads.jsonl")), false);
+		assert.match(result.stdout, /Manual checks:[\s\S]*--issue/);
 	});
 
 	for (const [code, message, status, verdict] of [

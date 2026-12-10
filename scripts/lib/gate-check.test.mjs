@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { analyze, isUrlLike } from "../../packages/core/dist/index.js";
 import { GitHubUnavailableError } from "../pfdsl/lib/github-ops.mjs";
-import * as gateCheck from "./gate-check.mjs";
+import { findMissingHeadings } from "./companion-binding-check.mjs";
 import {
 	AUDIT_ISSUES_FLOW_GH_UNAVAILABLE_EXIT_CODE,
 	buildSiblingConsumedMap,
@@ -25,6 +25,7 @@ import {
 	formatUnclassifiedLocations,
 	hasStatusChange,
 	lintCommitSubjects,
+	MANUAL_GUIDANCE_LINES,
 	matchesTrigger,
 	parseAuditExternalTerminals,
 	parseAuditTerminals,
@@ -727,15 +728,20 @@ describe("diffReadySets", () => {
 });
 
 describe("manual gate guidance", () => {
-	it("points readers to the canonical pre-PR and post-PR checklist sections", () => {
-		assert.deepEqual(gateCheck.MANUAL_GUIDANCE_LINES, [
-			"MANUAL: Before creating the PR, review `3. 反映 — 終端ゲート` in `.claude/skills/pfd-ops/references/work-cycle.md`.",
-			"MANUAL: After creating the PR, review the `PR 作成後` items under `PR 作成前後の完了確認` in `.pfdsl/bindings/pfd-ops.md` (`PR と統合`).",
-		]);
+	it("resolves the pre-PR guidance to a section in the work cycle", () => {
+		const references = [...MANUAL_GUIDANCE_LINES[0].matchAll(/`([^`]+)`/g)].map(
+			(match) => match[1],
+		);
+		const [heading, path] = references;
+		assert.ok(heading && path, "missing work cycle section or path");
+		assert.deepEqual(
+			findMissingHeadings(readFileSync(resolve(root, path), "utf8"), [heading]),
+			[],
+		);
 	});
 
 	it("resolves the post-PR guidance to a real checklist in its canonical document", () => {
-		const guidance = gateCheck.MANUAL_GUIDANCE_LINES[1];
+		const guidance = MANUAL_GUIDANCE_LINES[1];
 		const reference = guidance.match(
 			/under `([^`]+)` in `([^`]+)` \(`([^`]+)`\)/,
 		);
@@ -754,28 +760,6 @@ describe("manual gate guidance", () => {
 			?.split(/\n#{1,4} /)[0];
 		assert.ok(checklist, `missing checklist heading: ${heading}`);
 		assert.match(checklist, /^- \[ \] \*\*PR 作成後\*\*:/m);
-	});
-
-	it("does not export the retired prose parser or classifiers", () => {
-		assert.equal("extractGateChecklist" in gateCheck, false);
-		assert.equal("deriveManualItems" in gateCheck, false);
-		assert.equal("partitionManualItemsByPhase" in gateCheck, false);
-	});
-
-	it("prints the heading and both guidance lines once before exiting on FAIL", () => {
-		assert.equal(typeof gateCheck.finishGateCheck, "function");
-		const lines = [];
-		const exitCodes = [];
-		gateCheck.finishGateCheck([{ name: "mechanical check", status: "FAIL" }], {
-			log: (line) => lines.push(line),
-			exit: (code) => exitCodes.push(code),
-		});
-		assert.deepEqual(lines, [
-			"\nManual checks:",
-			...gateCheck.MANUAL_GUIDANCE_LINES.map((line) => `  ${line}`),
-			"  MANUAL: no --issue given; no issue review is implied. Pass every target explicitly for terminal review.",
-		]);
-		assert.deepEqual(exitCodes, [1]);
 	});
 });
 
