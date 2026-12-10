@@ -1,0 +1,37 @@
+diff --git a/.pfdsl/roadmap.pfdsl b/.pfdsl/roadmap.pfdsl
+index 56f3772..48dab19 100644
+--- a/.pfdsl/roadmap.pfdsl
++++ b/.pfdsl/roadmap.pfdsl
+@@ -7,13 +7,16 @@ artifact:
+     status: done
+   copy:
+     label: Copy
+-    status: wip
++    status: done
+   proof:
+     label: Proof
+     status: todo
+   packet:
+     label: Print packet
+     status: todo
++  translation:
++    label: Translation
++    status: todo
+ process:
+   write_copy:
+     label: Write copy
+@@ -21,6 +24,8 @@ process:
+     label: Check copy
+   assemble_packet:
+     label: Assemble packet
++  translate_proof:
++    label: Translate proof
+ ---
+ 
+ brief >> write_copy -> copy
+@@ -28,3 +33,5 @@ brief >> write_copy -> copy
+ copy >> check_copy -> proof
+ 
+ proof >> assemble_packet -> packet
++
++proof >> translate_proof -> translation

@@ -1,0 +1,1 @@
+小冊子の原稿（copy）が完成しました。ロードマップを更新してください。また、校正刷り（proof）から翻訳版を作る工程を追加してください。工程のIDは translate_proof、表示名は Translate proof、成果物のIDは translation、表示名は Translation です。翻訳版は未着手です。既存の印刷用の流れを保ち、図が検査を通ることを確認してください。

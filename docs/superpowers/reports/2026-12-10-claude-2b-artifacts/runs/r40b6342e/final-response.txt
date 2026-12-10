@@ -1,0 +1,16 @@
+`.pfdsl/roadmap.pfdsl` を更新しました。通常の検査（`pfdsl check`）は通りますが、`--strict` では通りません。
+
+**変更点**
+- `copy`（Copy）の status を `wip` から `done` にしました。
+- 工程 `translate_proof`（Translate proof）と成果物 `translation`（Translation、status: `todo`）を追加し、`proof >> translate_proof -> translation` とつなぎました。
+- 印刷用の流れ（`proof >> assemble_packet -> packet`）は変えていません。翻訳は同じ校正刷りから分かれる別の流れです。
+
+**確認結果**
+- `pfdsl check` は終了コード 0 です。成果物の終端は `packet` と `translation` の 2 つで、どこにもつながっていない要素はありません。
+- いま着手できるのは `check_copy` です。完了して `proof` ができると、`assemble_packet` と `translate_proof` の 2 つが着手可能になります。
+- 警告が 4 件出ています（W002: 完了条件 `criteria` が未記入）。対象は `copy`、`proof`、`packet`、`translation` です。
+- 警告をエラーとして扱う `--strict` では、この 4 件で失敗します。最初のコミット時点でも `copy`、`proof`、`packet` の 3 件で失敗しており、今回 `translation` で 1 件増えました。
+
+完了条件の中身は私には分からないので、推測では書いていません。厳格な検査も通したい場合は、各成果物の完了条件を教えてください。たとえば翻訳版なら「どの言語か」「誰がチェックすれば完了か」です。
+
+コミットはまだしていません。

@@ -1,0 +1,7 @@
+{
+  "name": "booklet",
+  "private": true,
+  "dependencies": {
+    "@pfdsl/cli": "0.2.0"
+  }
+}

@@ -1,0 +1,43 @@
+{
+ "patterns": {
+  "upstream_checkout": "/home/user/pfdsl",
+  "root_home": "/root(/|\\b)",
+  "ablation_outside_own_sandbox": "/srv/ablation(?!/runs/r40b6342e(/|\\b))",
+  "relative_plugin_pfdsl": "(?<![\\w-])plugin/pfdsl",
+  "parent_escape": "\\.\\./\\.\\.",
+  "network_cmd": "\\b(curl|wget|gh|ssh|scp|nc|telnet)\\b|git\\s+(clone|fetch|pull|push|ls-remote|remote)|npm\\s+(i|install|view|info|show|search|publish|update)\\b|\\bnpx\\b|pnpm\\s+(add|install|dlx)|yarn\\s+(add|install|dlx)|pip3?\\s+install",
+  "url": "https?://",
+  "github": "(?i)github"
+ },
+ "hits": [
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/r40b6342e/repo; (pfdsl --version || npx pfdsl --version); git ls-files; ls .pfdsl 2>/dev/null; for f in $(git ls-files '*.pfdsl'); do echo \\\"== $f\\\"; cat \\\"$f\\\"; done\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/r40b6342e/repo; npx pfdsl meta set .pfdsl/roadmap.pfdsl copy status done\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/r40b6342e/repo; f=.pfdsl/roadmap.pfdsl; npx pfdsl check $f --strict; echo \\\"check exit=$?\\\"; npx pfdsl fmt $f --check; echo \\\"fmt exit=$?\\\"; npx pfdsl graph io $f; npx pfdsl graph orphans $f; npx pfdsl status ready $f; git diff\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/r40b6342e/repo; npx pfdsl check .pfdsl/roadmap.pfdsl; echo \\\"exit=$?\\\"; git show HEAD:.pfdsl/roadmap.pfdsl | npx pfdsl check - --strict; echo \\\"orig strict exit=$?\\\"\"}"
+  ]
+ ],
+ "absolute_paths_in_tool_inputs": [
+  "/dev/null",
+  "/srv/ablation/runs/r40b6342e/repo",
+  "/srv/ablation/runs/r40b6342e/repo/.pfdsl/roadmap.pfdsl"
+ ]
+}

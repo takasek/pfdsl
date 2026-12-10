@@ -1,0 +1,13 @@
+diff --git a/.pfdsl/roadmap.pfdsl b/.pfdsl/roadmap.pfdsl
+index 56f3772..07b2b50 100644
+--- a/.pfdsl/roadmap.pfdsl
++++ b/.pfdsl/roadmap.pfdsl
+@@ -7,7 +7,7 @@ artifact:
+     status: done
+   copy:
+     label: Copy
+-    status: wip
++    status: done
+   proof:
+     label: Proof
+     status: todo

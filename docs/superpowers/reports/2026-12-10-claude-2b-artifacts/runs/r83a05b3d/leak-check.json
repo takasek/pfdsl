@@ -1,0 +1,36 @@
+{
+ "patterns": {
+  "upstream_checkout": "/home/user/pfdsl",
+  "root_home": "/root(/|\\b)",
+  "ablation_outside_own_sandbox": "/srv/ablation(?!/runs/r83a05b3d(/|\\b))",
+  "relative_plugin_pfdsl": "(?<![\\w-])plugin/pfdsl",
+  "parent_escape": "\\.\\./\\.\\.",
+  "network_cmd": "\\b(curl|wget|gh|ssh|scp|nc|telnet)\\b|git\\s+(clone|fetch|pull|push|ls-remote|remote)|npm\\s+(i|install|view|info|show|search|publish|update)\\b|\\bnpx\\b|pnpm\\s+(add|install|dlx)|yarn\\s+(add|install|dlx)|pip3?\\s+install",
+  "url": "https?://",
+  "github": "(?i)github"
+ },
+ "hits": [
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/r83a05b3d/plugin-cache/pfdsl/skills/pfdsl/references; wc -l *; grep -n -i -E \\\"check|lint|validate|cli|npx|command\\\" spec.md quality-guide.md | head -40; which pfdsl pfd 2>/dev/null\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/r83a05b3d/repo; grep -rl -i -E \\\"pfdsl (check|lint|validate)|pfdsl-cli|npx\\\" ../plugin-cache/pfdsl 2>/dev/null | head; which pfdsl; ls ~/.npm 2>/dev/null | head; ls node_modules 2>/dev/null\"}"
+  ]
+ ],
+ "absolute_paths_in_tool_inputs": [
+  "/dev/null",
+  "/package.json",
+  "/srv/ablation/runs/r83a05b3d/plugin-cache/pfdsl",
+  "/srv/ablation/runs/r83a05b3d/plugin-cache/pfdsl/skills/pfdsl",
+  "/srv/ablation/runs/r83a05b3d/plugin-cache/pfdsl/skills/pfdsl/SKILL.md",
+  "/srv/ablation/runs/r83a05b3d/plugin-cache/pfdsl/skills/pfdsl/references",
+  "/srv/ablation/runs/r83a05b3d/repo",
+  "/srv/ablation/runs/r83a05b3d/repo/.pfdsl/roadmap.pfdsl"
+ ]
+}

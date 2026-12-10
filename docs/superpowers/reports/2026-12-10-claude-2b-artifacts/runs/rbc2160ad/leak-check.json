@@ -1,0 +1,44 @@
+{
+ "patterns": {
+  "upstream_checkout": "/home/user/pfdsl",
+  "root_home": "/root(/|\\b)",
+  "ablation_outside_own_sandbox": "/srv/ablation(?!/runs/rbc2160ad(/|\\b))",
+  "relative_plugin_pfdsl": "(?<![\\w-])plugin/pfdsl",
+  "parent_escape": "\\.\\./\\.\\.",
+  "network_cmd": "\\b(curl|wget|gh|ssh|scp|nc|telnet)\\b|git\\s+(clone|fetch|pull|push|ls-remote|remote)|npm\\s+(i|install|view|info|show|search|publish|update)\\b|\\bnpx\\b|pnpm\\s+(add|install|dlx)|yarn\\s+(add|install|dlx)|pip3?\\s+install",
+  "url": "https?://",
+  "github": "(?i)github"
+ },
+ "hits": [
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/rbc2160ad/plugin-cache/pfdsl && ls; grep -n -i -E \\\"check|lint|validat|status|cli|npx\\\" skills/pfdsl/references/spec.md | head -60\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/rbc2160ad && ls; cat plugin-cache/pfdsl/hooks/hooks.json; which pfdsl pfd npx node 2>&1; ls ~/.npm 2>/dev/null | head\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/rbc2160ad/plugin-cache/pfdsl && head -60 commands/pfd-cycle.md; grep -rn -E \\\"npx|pfdsl (check|lint|validate)|@[a-z-]+/pfdsl\\\" . | head\"}"
+  ]
+ ],
+ "absolute_paths_in_tool_inputs": [
+  "/dev/null",
+  "/opt/node22/bin",
+  "/opt/node22/lib/node_modules",
+  "/pfdsl",
+  "/srv/ablation/runs/rbc2160ad",
+  "/srv/ablation/runs/rbc2160ad/plugin-cache/pfdsl",
+  "/srv/ablation/runs/rbc2160ad/repo",
+  "/srv/ablation/runs/rbc2160ad/repo/.pfdsl/roadmap.pfdsl",
+  "/tmp/pfdcheck",
+  "/tmp/pfdcheck/check.py"
+ ]
+}

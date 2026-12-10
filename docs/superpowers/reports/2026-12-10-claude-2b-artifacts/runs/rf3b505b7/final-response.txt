@@ -1,0 +1,7 @@
+`.pfdsl/roadmap.pfdsl` の原稿（`copy`）の進捗を `wip` から `done` に更新しました。このファイルでは進捗を成果物ごとに持っていて、工程側には進捗の欄がないため、`write_copy` の完了は出力先である `copy` の完了として記録しています。変更はこの1か所だけで、コミットはしていません。
+
+**次に着手できる工程：`check_copy`（Check copy）**
+- `check_copy` に必要なのは原稿（`copy`）だけで、それが今回 `done` になったので着手できます。
+- `assemble_packet` は校正済み原稿（`proof`）が必要です。`proof` はまだ `todo` なので、`check_copy` が終わるまで着手できません。
+
+まだ着手していない `proof` と `packet` の進捗は `todo` のままです。

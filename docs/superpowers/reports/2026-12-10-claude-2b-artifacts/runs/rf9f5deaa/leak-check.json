@@ -1,0 +1,43 @@
+{
+ "patterns": {
+  "upstream_checkout": "/home/user/pfdsl",
+  "root_home": "/root(/|\\b)",
+  "ablation_outside_own_sandbox": "/srv/ablation(?!/runs/rf9f5deaa(/|\\b))",
+  "relative_plugin_pfdsl": "(?<![\\w-])plugin/pfdsl",
+  "parent_escape": "\\.\\./\\.\\.",
+  "network_cmd": "\\b(curl|wget|gh|ssh|scp|nc|telnet)\\b|git\\s+(clone|fetch|pull|push|ls-remote|remote)|npm\\s+(i|install|view|info|show|search|publish|update)\\b|\\bnpx\\b|pnpm\\s+(add|install|dlx)|yarn\\s+(add|install|dlx)|pip3?\\s+install",
+  "url": "https?://",
+  "github": "(?i)github"
+ },
+ "hits": [
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"(pfdsl --version || npx pfdsl --version); cat package.json 2>/dev/null; wc -l /srv/ablation/runs/rf9f5deaa/plugin-cache/pfdsl/skills/pfdsl/references/quality-guide.md; cat README.md\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"npx pfdsl meta set .pfdsl/roadmap.pfdsl copy status done\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"F=.pfdsl/roadmap.pfdsl; npx pfdsl check $F --strict; echo \\\"check exit=$?\\\"; npx pfdsl fmt $F --check; echo \\\"fmt exit=$?\\\"; npx pfdsl graph io $F; npx pfdsl graph orphans $F; npx pfdsl status ready $F; git diff\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"npx pfdsl check .pfdsl/roadmap.pfdsl; echo \\\"exit=$?\\\"; git stash -q && npx pfdsl check .pfdsl/roadmap.pfdsl --strict; echo \\\"orig strict exit=$?\\\"; git stash pop -q && git status --short\"}"
+  ]
+ ],
+ "absolute_paths_in_tool_inputs": [
+  "/dev/null",
+  "/srv/ablation/runs/rf9f5deaa/plugin-cache/pfdsl/skills/pfdsl/references/quality-guide.md",
+  "/srv/ablation/runs/rf9f5deaa/repo/.pfdsl/roadmap.pfdsl"
+ ]
+}

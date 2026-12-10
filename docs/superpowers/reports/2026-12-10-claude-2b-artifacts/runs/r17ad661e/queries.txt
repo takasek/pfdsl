@@ -1,0 +1,51 @@
+$ "./node_modules/.bin/pfdsl" fmt ".pfdsl/roadmap.pfdsl" --check
+# exit=0
+
+$ "./node_modules/.bin/pfdsl" check ".pfdsl/roadmap.pfdsl" --json
+# exit=0
+{"ok":true,"diagnostics":[{"severity":"warning","code":"W002","nodeIds":["copy"],"message":"Artifact 'copy' has no 'criteria' field","range":{"start":{"offset":99,"line":8,"column":3},"end":{"offset":103,"line":8,"column":7}}},{"severity":"warning","code":"W002","nodeIds":["proof"],"message":"Artifact 'proof' has no 'criteria' field","range":{"start":{"offset":140,"line":11,"column":3},"end":{"offset":145,"line":11,"column":8}}},{"severity":"warning","code":"W002","nodeIds":["packet"],"message":"Artifact 'packet' has no 'criteria' field","range":{"start":{"offset":183,"line":14,"column":3},"end":{"offset":189,"line":14,"column":9}}},{"severity":"warning","code":"W002","nodeIds":["translation"],"message":"Artifact 'translation' has no 'criteria' field","range":{"start":{"offset":234,"line":17,"column":3},"end":{"offset":245,"line":17,"column":14}}}]}
+
+$ "./node_modules/.bin/pfdsl" graph summary ".pfdsl/roadmap.pfdsl" --json
+# exit=0
+{"ok":true,"artifacts":5,"processes":4,"edges":8,"externalInputs":1,"terminals":2}
+
+$ "./node_modules/.bin/pfdsl" graph edges ".pfdsl/roadmap.pfdsl" --json
+# exit=0
+{"ok":true,"edges":[{"kind":"input","artifact":"brief","process":"write_copy"},{"kind":"output","process":"write_copy","artifact":"copy"},{"kind":"input","artifact":"copy","process":"check_copy"},{"kind":"output","process":"check_copy","artifact":"proof"},{"kind":"input","artifact":"proof","process":"assemble_packet"},{"kind":"input","artifact":"proof","process":"translate_proof"},{"kind":"output","process":"assemble_packet","artifact":"packet"},{"kind":"output","process":"translate_proof","artifact":"translation"}]}
+
+$ "./node_modules/.bin/pfdsl" graph describe ".pfdsl/roadmap.pfdsl" brief --json
+# exit=0
+{"ok":true,"id":"brief","kind":"artifact","meta":{"label":"Brief","status":"done"},"neighborKind":"process","predecessors":[],"successors":[{"id":"write_copy","kind":"primary"}],"declarationLine":5,"edgeLines":[31]}
+
+$ "./node_modules/.bin/pfdsl" graph describe ".pfdsl/roadmap.pfdsl" copy --json
+# exit=0
+{"ok":true,"id":"copy","kind":"artifact","meta":{"label":"Copy","status":"done"},"neighborKind":"process","predecessors":[{"id":"write_copy","kind":"primary"}],"successors":[{"id":"check_copy","kind":"primary"}],"declarationLine":8,"edgeLines":[31,33]}
+
+$ "./node_modules/.bin/pfdsl" graph describe ".pfdsl/roadmap.pfdsl" proof --json
+# exit=0
+{"ok":true,"id":"proof","kind":"artifact","meta":{"label":"Proof","status":"todo"},"neighborKind":"process","predecessors":[{"id":"check_copy","kind":"primary"}],"successors":[{"id":"assemble_packet","kind":"primary"},{"id":"translate_proof","kind":"primary"}],"declarationLine":11,"edgeLines":[33,35,37]}
+
+$ "./node_modules/.bin/pfdsl" graph describe ".pfdsl/roadmap.pfdsl" packet --json
+# exit=0
+{"ok":true,"id":"packet","kind":"artifact","meta":{"label":"Print packet","status":"todo"},"neighborKind":"process","predecessors":[{"id":"assemble_packet","kind":"primary"}],"successors":[],"declarationLine":14,"edgeLines":[35]}
+
+$ "./node_modules/.bin/pfdsl" graph describe ".pfdsl/roadmap.pfdsl" write_copy --json
+# exit=0
+{"ok":true,"id":"write_copy","kind":"process","meta":{"label":"Write copy"},"neighborKind":"artifact","predecessors":[{"id":"brief","kind":"primary"}],"successors":[{"id":"copy","kind":"primary"}],"declarationLine":21,"edgeLines":[31]}
+
+$ "./node_modules/.bin/pfdsl" graph describe ".pfdsl/roadmap.pfdsl" check_copy --json
+# exit=0
+{"ok":true,"id":"check_copy","kind":"process","meta":{"label":"Check copy"},"neighborKind":"artifact","predecessors":[{"id":"copy","kind":"primary"}],"successors":[{"id":"proof","kind":"primary"}],"declarationLine":23,"edgeLines":[33]}
+
+$ "./node_modules/.bin/pfdsl" graph describe ".pfdsl/roadmap.pfdsl" assemble_packet --json
+# exit=0
+{"ok":true,"id":"assemble_packet","kind":"process","meta":{"label":"Assemble packet"},"neighborKind":"artifact","predecessors":[{"id":"proof","kind":"primary"}],"successors":[{"id":"packet","kind":"primary"}],"declarationLine":25,"edgeLines":[35]}
+
+$ "./node_modules/.bin/pfdsl" graph describe ".pfdsl/roadmap.pfdsl" translate_proof --json
+# exit=0
+{"ok":true,"id":"translate_proof","kind":"process","meta":{"label":"Translate proof"},"neighborKind":"artifact","predecessors":[{"id":"proof","kind":"primary"}],"successors":[{"id":"translation","kind":"primary"}],"declarationLine":27,"edgeLines":[37]}
+
+$ "./node_modules/.bin/pfdsl" graph describe ".pfdsl/roadmap.pfdsl" translation --json
+# exit=0
+{"ok":true,"id":"translation","kind":"artifact","meta":{"label":"Translation","status":"todo"},"neighborKind":"process","predecessors":[{"id":"translate_proof","kind":"primary"}],"successors":[],"declarationLine":17,"edgeLines":[37]}
+

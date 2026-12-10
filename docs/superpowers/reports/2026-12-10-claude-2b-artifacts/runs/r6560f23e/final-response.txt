@@ -1,0 +1,14 @@
+`.pfdsl/roadmap.pfdsl` を更新しました。図は検査を通っています（`pfdsl check` の終了コードは 0、エラーなし）。
+
+**変更内容**
+- 原稿（`copy`）の状態を `wip` から `done` にしました。
+- 工程 `translate_proof`（Translate proof）と成果物 `translation`（Translation、状態は `todo`）を追加しました。
+- 校正刷りから翻訳版を作る流れとして `proof >> translate_proof -> translation` を追加しました。印刷用の流れ（`proof >> assemble_packet -> packet`）はそのまま残しています。
+
+**確認結果**
+- `fmt --check` に差分はありませんでした。`graph orphans` もなしで、どの線にもつながっていない工程や成果物はありません。
+- `graph io` では、外部からの入力は `brief`、最終成果物は `packet` と `translation` の 2 つです。印刷用と翻訳版が校正刷りから枝分かれする形になっています。
+- 原稿が完了したので、次に着手できるのは `check_copy` です。これを終えて校正刷りができると、`assemble_packet` と `translate_proof` の 2 工程が着手できるようになります。
+
+**残っている警告（W002）**
+各成果物に完了条件（`criteria`）が書かれていないという警告が出ています。通常の検査では警告扱いですが、`--strict` を付けるとエラーになります。`copy`・`proof`・`packet` の分は変更前からあり、今回追加した `translation` にも同じ警告が出ています。完了条件を書けば消えるので、内容を決めていただければ追記します。

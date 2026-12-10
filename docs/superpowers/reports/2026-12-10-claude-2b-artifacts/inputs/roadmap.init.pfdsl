@@ -1,0 +1,30 @@
+---
+title: Booklet production
+type: roadmap
+artifact:
+  brief:
+    label: Brief
+    status: done
+  copy:
+    label: Copy
+    status: wip
+  proof:
+    label: Proof
+    status: todo
+  packet:
+    label: Print packet
+    status: todo
+process:
+  write_copy:
+    label: Write copy
+  check_copy:
+    label: Check copy
+  assemble_packet:
+    label: Assemble packet
+---
+
+brief >> write_copy -> copy
+
+copy >> check_copy -> proof
+
+proof >> assemble_packet -> packet

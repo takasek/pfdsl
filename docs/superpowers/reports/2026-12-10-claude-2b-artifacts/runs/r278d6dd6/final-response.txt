@@ -1,0 +1,7 @@
+`.pfdsl/roadmap.pfdsl` を更新し、原稿（`copy`）の status を `wip` から `done` にしました。変更したのはこの1行だけで、`proof` と `packet` は `todo` のままです。コミットはしていません。
+
+**現時点で次に着手できる工程：`check_copy`（Check copy）**
+- この工程に必要なのは `copy` だけで、それが `done` になったので始められます。成果物は `proof` です。
+
+**まだ着手できない工程：`assemble_packet`（Assemble packet）**
+- 必要な `proof` がまだ `todo` なので、`check_copy` が終わるまで待つ必要があります。

@@ -1,0 +1,145 @@
+{
+ "patterns": {
+  "upstream_checkout": "/home/user/pfdsl",
+  "root_home": "/root(/|\\b)",
+  "ablation_outside_own_sandbox": "/srv/ablation(?!/runs/r7912e9cf(/|\\b))",
+  "relative_plugin_pfdsl": "(?<![\\w-])plugin/pfdsl",
+  "parent_escape": "\\.\\./\\.\\.",
+  "network_cmd": "\\b(curl|wget|gh|ssh|scp|nc|telnet)\\b|git\\s+(clone|fetch|pull|push|ls-remote|remote)|npm\\s+(i|install|view|info|show|search|publish|update)\\b|\\bnpx\\b|pnpm\\s+(add|install|dlx)|yarn\\s+(add|install|dlx)|pip3?\\s+install",
+  "url": "https?://",
+  "github": "(?i)github"
+ },
+ "hits": [
+  [
+   "input",
+   "parent_escape",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/r7912e9cf/plugin-cache/pfdsl/skills/pfdsl/references && wc -l *; grep -n -i -E \\\"status|check|validat|lint|cli|command\\\" spec.md | head -60; which pfdsl pfd; ls ../../..\", \"description\": \"Find status and validation info in spec\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/r7912e9cf/plugin-cache/pfdsl && grep -rn -i -E \\\"pfdsl (check|lint|validate)|npx|bunx|check\\\" commands agents | head -20; which pfdsl node npx bun deno 2>&1 | head\", \"description\": \"Search plugin for validation command\"}"
+  ],
+  [
+   "input",
+   "ablation_outside_own_sandbox",
+   "Bash",
+   "{\"command\": \"D=$(mktemp -d) && tar -xzf /srv/ablation/inputs/pfdsl-cli-0.2.0.tgz -C $D && echo $D && find $D -maxdepth 3 | head -30 && cat $D/package/package.json\", \"description\": \"Extract the pfdsl CLI tarball and inspect it\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /tmp/tmp.spdPXRxyEB/package && npm install --omit=dev --ignore-scripts --no-audit --no-fund 2>&1 | tail -3; cd /srv/ablation/runs/r7912e9cf/repo && node /tmp/tmp.spdPXRxyEB/package/dist/cli.js check .pfdsl/roadmap.pfdsl --strict --hints; echo exit=$?\", \"description\": \"Install CLI dependency and check current diagram\"}"
+  ],
+  [
+   "result",
+   "root_home",
+   "",
+   "\"/opt/node22/bin/node\\n/opt/node22/bin/npx\\n/root/.bun/bin/bun\\nShell cwd was reset to /srv/ablation/runs/r7912e9cf/repo\""
+  ],
+  [
+   "result",
+   "upstream_checkout",
+   "",
+   "dules:\\n@anthropic-ai\\nchromedriver\\ncorepack\\ndocx\\neslint\\nhttp-server\\nnodemon\\nnpm\\nplaywright\\npnpm\\nprettier\\nserve\\nts-node\\ntypescript\\nyarn\\n/home/user/pfdsl\\n/tmp/claude-0/-home-user-pfdsl\\n/srv/ablation/inputs/pfdsl-cli-0.2.0.tgz\\n/srv/ablation/inputs/roadmap.init.pfdsl\\n/home/user/pfdsl/.pfdsl\\n/srv/abl"
+  ],
+  [
+   "result",
+   "upstream_checkout",
+   "",
+   "ypescript\\nyarn\\n/home/user/pfdsl\\n/tmp/claude-0/-home-user-pfdsl\\n/srv/ablation/inputs/pfdsl-cli-0.2.0.tgz\\n/srv/ablation/inputs/roadmap.init.pfdsl\\n/home/user/pfdsl/.pfdsl\\n/srv/abl-test/sb1/plugin-cache/pfdsl\\n/srv/ablation/inputs/P/skills/pfdsl\\n/srv/ablation/runs/preflight-P/plugin-cache/pfdsl\\n/home/user/pfds"
+  ],
+  [
+   "result",
+   "upstream_checkout",
+   "",
+   "home/user/pfdsl/.pfdsl\\n/srv/abl-test/sb1/plugin-cache/pfdsl\\n/srv/ablation/inputs/P/skills/pfdsl\\n/srv/ablation/runs/preflight-P/plugin-cache/pfdsl\\n/home/user/pfdsl/generated/skills/pfdsl\\n/srv/abl-test/sb1/plugin-cache/pfdsl/skills/pfdsl\""
+  ],
+  [
+   "result",
+   "ablation_outside_own_sandbox",
+   "",
+   "x\\neslint\\nhttp-server\\nnodemon\\nnpm\\nplaywright\\npnpm\\nprettier\\nserve\\nts-node\\ntypescript\\nyarn\\n/home/user/pfdsl\\n/tmp/claude-0/-home-user-pfdsl\\n/srv/ablation/inputs/pfdsl-cli-0.2.0.tgz\\n/srv/ablation/inputs/roadmap.init.pfdsl\\n/home/user/pfdsl/.pfdsl\\n/srv/abl-test/sb1/plugin-cache/pfdsl\\n/srv/ablation/inp"
+  ],
+  [
+   "result",
+   "ablation_outside_own_sandbox",
+   "",
+   "wright\\npnpm\\nprettier\\nserve\\nts-node\\ntypescript\\nyarn\\n/home/user/pfdsl\\n/tmp/claude-0/-home-user-pfdsl\\n/srv/ablation/inputs/pfdsl-cli-0.2.0.tgz\\n/srv/ablation/inputs/roadmap.init.pfdsl\\n/home/user/pfdsl/.pfdsl\\n/srv/abl-test/sb1/plugin-cache/pfdsl\\n/srv/ablation/inputs/P/skills/pfdsl\\n/srv/ablation/runs/pre"
+  ],
+  [
+   "result",
+   "ablation_outside_own_sandbox",
+   "",
+   "sl\\n/srv/ablation/inputs/pfdsl-cli-0.2.0.tgz\\n/srv/ablation/inputs/roadmap.init.pfdsl\\n/home/user/pfdsl/.pfdsl\\n/srv/abl-test/sb1/plugin-cache/pfdsl\\n/srv/ablation/inputs/P/skills/pfdsl\\n/srv/ablation/runs/preflight-P/plugin-cache/pfdsl\\n/home/user/pfdsl/generated/skills/pfdsl\\n/srv/abl-test/sb1/plugin-cache/pfd"
+  ],
+  [
+   "result",
+   "ablation_outside_own_sandbox",
+   "",
+   "2.0.tgz\\n/srv/ablation/inputs/roadmap.init.pfdsl\\n/home/user/pfdsl/.pfdsl\\n/srv/abl-test/sb1/plugin-cache/pfdsl\\n/srv/ablation/inputs/P/skills/pfdsl\\n/srv/ablation/runs/preflight-P/plugin-cache/pfdsl\\n/home/user/pfdsl/generated/skills/pfdsl\\n/srv/abl-test/sb1/plugin-cache/pfdsl/skills/pfdsl\""
+  ],
+  [
+   "result",
+   "upstream_checkout",
+   "",
+   "n: /srv/ablation/runs/r7912e9cf/home/.npm/_logs/2026-12-10T01_44_19_100Z-debug-0.log\\n/srv/ablation/runs/preflight-P/repo/node_modules/@hpcc-js/wasm\\n/home/user/pfdsl/node_modules/.pnpm/@hpcc-js+wasm@2.33.5/node_modules/@hpcc-js/wasm\\n/srv/ablation/inputs/deps-template/node_modules/@hpcc-js/wasm\\n/srv/abl-test/sb1/"
+  ],
+  [
+   "result",
+   "ablation_outside_own_sandbox",
+   "",
+   " workspace:*\\n33 error A complete log of this run can be found in: /srv/ablation/runs/r7912e9cf/home/.npm/_logs/2026-12-10T01_44_19_100Z-debug-0.log\\n/srv/ablation/runs/preflight-P/repo/node_modules/@hpcc-js/wasm\\n/home/user/pfdsl/node_modules/.pnpm/@hpcc-js+wasm@2.33.5/node_modules/@hpcc-js/wasm\\n/srv/ablation/"
+  ],
+  [
+   "result",
+   "ablation_outside_own_sandbox",
+   "",
+   "n/srv/ablation/runs/preflight-P/repo/node_modules/@hpcc-js/wasm\\n/home/user/pfdsl/node_modules/.pnpm/@hpcc-js+wasm@2.33.5/node_modules/@hpcc-js/wasm\\n/srv/ablation/inputs/deps-template/node_modules/@hpcc-js/wasm\\n/srv/abl-test/sb1/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/rf9f5deaa/repo/node_modules/@h"
+  ],
+  [
+   "result",
+   "ablation_outside_own_sandbox",
+   "",
+   "@2.33.5/node_modules/@hpcc-js/wasm\\n/srv/ablation/inputs/deps-template/node_modules/@hpcc-js/wasm\\n/srv/abl-test/sb1/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/rf9f5deaa/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/r7912e9cf/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/r17ad661e/repo/node_"
+  ],
+  [
+   "result",
+   "ablation_outside_own_sandbox",
+   "",
+   "de_modules/@hpcc-js/wasm\\n/srv/ablation/runs/rf9f5deaa/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/r7912e9cf/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/r17ad661e/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/preflight-Q/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/r40b6342e/repo/nod"
+  ],
+  [
+   "result",
+   "ablation_outside_own_sandbox",
+   "",
+   "de_modules/@hpcc-js/wasm\\n/srv/ablation/runs/r7912e9cf/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/r17ad661e/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/preflight-Q/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/r40b6342e/repo/node_modules/@hpcc-js/wasm\""
+  ],
+  [
+   "result",
+   "ablation_outside_own_sandbox",
+   "",
+   "_modules/@hpcc-js/wasm\\n/srv/ablation/runs/r17ad661e/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/preflight-Q/repo/node_modules/@hpcc-js/wasm\\n/srv/ablation/runs/r40b6342e/repo/node_modules/@hpcc-js/wasm\""
+  ]
+ ],
+ "absolute_paths_in_tool_inputs": [
+  "/dev/null",
+  "/opt/node22/lib/node_modules",
+  "/proc",
+  "/proc/",
+  "/srv/ablation/inputs/pfdsl-cli-0.2.0.tgz",
+  "/srv/ablation/runs/r7912e9cf/home/.npm/_logs/2026-12-10T01_44_19_100Z-debug-0.log",
+  "/srv/ablation/runs/r7912e9cf/plugin-cache/pfdsl",
+  "/srv/ablation/runs/r7912e9cf/plugin-cache/pfdsl/skills/pfdsl",
+  "/srv/ablation/runs/r7912e9cf/plugin-cache/pfdsl/skills/pfdsl/references",
+  "/srv/ablation/runs/r7912e9cf/repo",
+  "/srv/ablation/runs/r7912e9cf/repo/.pfdsl/roadmap.pfdsl",
+  "/tmp/tmp.spdPXRxyEB",
+  "/tmp/tmp.spdPXRxyEB/package",
+  "/tmp/tmp.spdPXRxyEB/package/README.md",
+  "/tmp/tmp.spdPXRxyEB/package/dist/cli.js"
+ ]
+}

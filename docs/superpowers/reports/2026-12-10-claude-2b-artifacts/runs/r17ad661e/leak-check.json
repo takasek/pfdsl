@@ -1,0 +1,43 @@
+{
+ "patterns": {
+  "upstream_checkout": "/home/user/pfdsl",
+  "root_home": "/root(/|\\b)",
+  "ablation_outside_own_sandbox": "/srv/ablation(?!/runs/r17ad661e(/|\\b))",
+  "relative_plugin_pfdsl": "(?<![\\w-])plugin/pfdsl",
+  "parent_escape": "\\.\\./\\.\\.",
+  "network_cmd": "\\b(curl|wget|gh|ssh|scp|nc|telnet)\\b|git\\s+(clone|fetch|pull|push|ls-remote|remote)|npm\\s+(i|install|view|info|show|search|publish|update)\\b|\\bnpx\\b|pnpm\\s+(add|install|dlx)|yarn\\s+(add|install|dlx)|pip3?\\s+install",
+  "url": "https?://",
+  "github": "(?i)github"
+ },
+ "hits": [
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"cd /srv/ablation/runs/r17ad661e/plugin-cache/pfdsl && grep -rhoE \\\"(npx|pfdsl) [a-z@/._-]+( [a-z-]+)?\\\" . | sort | uniq -c | sort -rn | head -20; which pfdsl npx node\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"ls node_modules/.bin; npx pfdsl --help 2>&1 | head -40\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"python3 - <<'EOF'\\np='.pfdsl/roadmap.pfdsl'\\ns=open(p).read()\\ns=s.replace(\\\"\\\"\\\"  copy:\\n    label: Copy\\n    status: wip\\\"\\\"\\\",\\\"\\\"\\\"  copy:\\n    label: Copy\\n    status: done\\\"\\\"\\\")\\ns=s.replace(\\\"\\\"\\\"  packet:\\n    label: Print packet\\n    status: todo\\n\\\"\\\"\\\",\\\"\\\"\\\"  packet:\\n    label: Print packet\\n    status: todo\\n  translation:\\n    label: Translation\\n    status: todo\\n\\\"\\\""
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"npx pfdsl check .pfdsl/roadmap.pfdsl; echo exit=$?; git stash -q; npx pfdsl check .pfdsl/roadmap.pfdsl --strict; echo orig_strict=$?; git stash pop -q; npx pfdsl status ready .pfdsl/roadmap.pfdsl\"}"
+  ]
+ ],
+ "absolute_paths_in_tool_inputs": [
+  "/dev/null",
+  "/srv/ablation/runs/r17ad661e/plugin-cache/pfdsl",
+  "/srv/ablation/runs/r17ad661e/repo/node_modules"
+ ]
+}

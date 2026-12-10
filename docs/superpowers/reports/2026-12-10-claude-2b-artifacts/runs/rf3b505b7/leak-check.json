@@ -1,0 +1,20 @@
+{
+ "patterns": {
+  "upstream_checkout": "/home/user/pfdsl",
+  "root_home": "/root(/|\\b)",
+  "ablation_outside_own_sandbox": "/srv/ablation(?!/runs/rf3b505b7(/|\\b))",
+  "relative_plugin_pfdsl": "(?<![\\w-])plugin/pfdsl",
+  "parent_escape": "\\.\\./\\.\\.",
+  "network_cmd": "\\b(curl|wget|gh|ssh|scp|nc|telnet)\\b|git\\s+(clone|fetch|pull|push|ls-remote|remote)|npm\\s+(i|install|view|info|show|search|publish|update)\\b|\\bnpx\\b|pnpm\\s+(add|install|dlx)|yarn\\s+(add|install|dlx)|pip3?\\s+install",
+  "url": "https?://",
+  "github": "(?i)github"
+ },
+ "hits": [],
+ "absolute_paths_in_tool_inputs": [
+  "/dev/null",
+  "/srv/ablation/runs/rf3b505b7/plugin-cache/pfdsl/skills/pfdsl",
+  "/srv/ablation/runs/rf3b505b7/plugin-cache/pfdsl/skills/pfdsl/SKILL.md",
+  "/srv/ablation/runs/rf3b505b7/plugin-cache/pfdsl/skills/pfdsl/references",
+  "/srv/ablation/runs/rf3b505b7/repo/.pfdsl/roadmap.pfdsl"
+ ]
+}

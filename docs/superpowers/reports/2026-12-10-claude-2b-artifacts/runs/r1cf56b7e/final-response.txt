@@ -1,0 +1,20 @@
+ロードマップを更新しました。原稿の成果物 `copy` を `wip` から `done` に変えています。
+
+**変更内容**（`.pfdsl/roadmap.pfdsl:10`）
+- `copy`（Copy）: `wip` → `done`
+- まだ始めていない `proof` と `packet` は `todo` のまま触っていません。
+
+**現時点で次に着手できる工程**
+
+`pfdsl status ready` で確認した結果、着手できるのは次の1件です。
+
+| ID | 工程 | 入力 | 出力 |
+|---|---|---|---|
+| `check_copy` | Check copy | `copy` | `proof` |
+
+その後の `assemble_packet`（Assemble packet）は、`proof` が完成するまで始められません。
+
+**補足**
+- `pfdsl check` でエラーは出ていません。警告は W002 が3件で、`copy`・`proof`・`packet` に受入基準（`criteria`）が書かれていないというものです。今回の更新で増えたものではありません。
+- `check-install-sync` を実行したところ、`.pfdsl/config.json` に移行状態（`appliedMigration`）の記録がないと報告されました。今回の作業には影響しないので、対応はしていません。
+- 変更はまだコミットしていません。必要であれば言ってください。

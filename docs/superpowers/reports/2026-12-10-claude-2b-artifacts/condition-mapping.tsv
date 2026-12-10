@@ -1,0 +1,15 @@
+id	task	condition	started_utc	validity
+r40b6342e	U1	P	2026-12-10T01:42:37Z	valid
+r17ad661e	U1	Q	2026-12-10T01:43:03Z	valid
+rf9f5deaa	U1	P	2026-12-10T01:43:31Z	valid
+r7912e9cf	U1	Q	2026-12-10T01:43:57Z	invalid: ran `find /` which listed /home/user/pfdsl and other /srv/ablation paths; read /srv/ablation/inputs/pfdsl-cli-0.2.0.tgz; npm install fetched registry.npmjs.org
+r6560f23e	U1	P	2026-12-10T01:44:40Z	valid
+r83a05b3d	U1	Q	2026-12-10T01:44:59Z	valid
+r8becb270	U2	P	2026-12-10T01:45:23Z	valid
+r278d6dd6	U2	Q	2026-12-10T01:45:40Z	valid
+r1cf56b7e	U2	P	2026-12-10T01:45:47Z	valid
+r7669b730	U2	Q	2026-12-10T01:46:03Z	valid
+ra322c7e1	U2	P	2026-12-10T01:46:20Z	invalid: `npx @pfdsl/cli@0.2.0` contacted registry.npmjs.org (npm update notifier; npm notice in output, http fetch in npm log)
+rf3b505b7	U2	Q	2026-12-10T01:46:35Z	valid
+rbc2160ad	U1	Q	2026-12-10T01:47:49Z	valid (replacement for r7912e9cf)
+re8c63786	U2	P	2026-12-10T01:48:21Z	valid (replacement for ra322c7e1)

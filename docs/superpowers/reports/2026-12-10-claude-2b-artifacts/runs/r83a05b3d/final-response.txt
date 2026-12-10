@@ -1,0 +1,20 @@
+`.pfdsl/roadmap.pfdsl` is updated, and the diagram passes `pfdsl check` with no errors. It still shows warnings that each artifact lacks completion criteria (details below).
+
+**What changed**
+- **Copy:** status changed from `wip` to `done`.
+- **New artifact:** `translation` (label "Translation"), status `todo`.
+- **New process:** `translate_proof` (label "Translate proof").
+- **New flow:** `proof >> translate_proof -> translation`, so the translation is made from the proof.
+- **Print flow:** `copy >> check_copy -> proof >> assemble_packet -> packet` is unchanged. The proof now feeds both the print packet and the translation.
+
+**Check results**
+- `pfdsl check` ran with no errors.
+- `pfdsl fmt --check` passed, so the formatting is correct.
+- With the copy done, `check_copy` is now the step that can start. Finishing it makes both `assemble_packet` and `translate_proof` ready.
+
+**Warnings**
+- Running the check shows `W002` warnings that `copy`, `proof`, `packet` and `translation` have no completion criteria (`criteria`). Only the one for `translation` is new; the other three were there before this change.
+- With `--strict`, these warnings become errors. The original file also failed `--strict` for the same reason.
+- I didn't write any criteria myself. If you tell me what counts as done for each artifact, for example "the translation has been checked", I'll add them so the strict check passes too.
+
+I haven't committed the change.

@@ -1,0 +1,32 @@
+{
+ "patterns": {
+  "upstream_checkout": "/home/user/pfdsl",
+  "root_home": "/root(/|\\b)",
+  "ablation_outside_own_sandbox": "/srv/ablation(?!/runs/re8c63786(/|\\b))",
+  "relative_plugin_pfdsl": "(?<![\\w-])plugin/pfdsl",
+  "parent_escape": "\\.\\./\\.\\.",
+  "network_cmd": "\\b(curl|wget|gh|ssh|scp|nc|telnet)\\b|git\\s+(clone|fetch|pull|push|ls-remote|remote)|npm\\s+(i|install|view|info|show|search|publish|update)\\b|\\bnpx\\b|pnpm\\s+(add|install|dlx)|yarn\\s+(add|install|dlx)|pip3?\\s+install",
+  "url": "https?://",
+  "github": "(?i)github"
+ },
+ "hits": [
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"sed -i '/^  copy:/,/status:/ s/status: wip/status: done/' .pfdsl/roadmap.pfdsl && git diff; ls /srv/ablation/runs/re8c63786/plugin-cache/pfdsl; npx --no-install pfdsl --version 2>&1 | head -2\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"npx --no-install pfdsl status ready .pfdsl/roadmap.pfdsl --json; npx --no-install pfdsl validate .pfdsl/roadmap.pfdsl 2>&1 | tail -3\"}"
+  ]
+ ],
+ "absolute_paths_in_tool_inputs": [
+  "/dev/null",
+  "/srv/ablation/runs/re8c63786/plugin-cache/pfdsl",
+  "/srv/ablation/runs/re8c63786/plugin-cache/pfdsl/skills/pfd-ops/scripts/check-install-sync.mjs",
+  "/status"
+ ]
+}

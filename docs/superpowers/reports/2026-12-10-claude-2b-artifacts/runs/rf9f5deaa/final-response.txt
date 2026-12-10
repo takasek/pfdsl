@@ -1,0 +1,18 @@
+`.pfdsl/roadmap.pfdsl` を更新しました。通常の検査（`pfdsl check`）は通りますが、完了条件（`criteria`）が書かれていないという警告 W002 が4件出ています。
+
+**変更内容**
+- `copy` の状態を `wip` から `done` にしました。
+- 成果物 `translation`（Translation、`todo`＝未着手）と工程 `translate_proof`（Translate proof）を追加し、`proof >> translate_proof -> translation` とつなぎました。
+- 印刷用の流れ `proof >> assemble_packet -> packet` は変えていません。
+
+**検査結果**
+- `check`: 通過しました（終了コード 0）。
+- `fmt --check`: 書式の崩れはありません。
+- `graph io`: 外部入力は `brief`、最終成果物は `packet` と `translation` で、意図どおりです。
+- `graph orphans`: どこにもつながっていないノードはありません。
+- `status ready`: 今すぐ着手できる工程は `check_copy` です。これが終わると `assemble_packet` と `translate_proof` の2つが着手可能になります。
+
+**警告 W002 について**
+`copy`・`proof`・`packet`・`translation` のどれにも完了条件がない、という警告です。新しい `translation` の分を除いた3件は変更前からありました。完了条件の中身を勝手に決めるのは避け、手を付けていません。厳格モード（`check --strict`）ではこの警告がエラーになり、変更前の図も通りません。完了条件を教えていただければ追記します。
+
+まだコミットはしていません。

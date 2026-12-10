@@ -1,0 +1,30 @@
+{
+ "patterns": {
+  "upstream_checkout": "/home/user/pfdsl",
+  "root_home": "/root(/|\\b)",
+  "ablation_outside_own_sandbox": "/srv/ablation(?!/runs/ra322c7e1(/|\\b))",
+  "relative_plugin_pfdsl": "(?<![\\w-])plugin/pfdsl",
+  "parent_escape": "\\.\\./\\.\\.",
+  "network_cmd": "\\b(curl|wget|gh|ssh|scp|nc|telnet)\\b|git\\s+(clone|fetch|pull|push|ls-remote|remote)|npm\\s+(i|install|view|info|show|search|publish|update)\\b|\\bnpx\\b|pnpm\\s+(add|install|dlx)|yarn\\s+(add|install|dlx)|pip3?\\s+install",
+  "url": "https?://",
+  "github": "(?i)github"
+ },
+ "hits": [
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"(pfdsl --version || npx @pfdsl/cli@0.2.0 --version) 2>&1\"}"
+  ],
+  [
+   "input",
+   "network_cmd",
+   "Bash",
+   "{\"command\": \"npx -y @pfdsl/cli@0.2.0 meta set .pfdsl/roadmap.pfdsl copy status done 2>&1 | grep -v \\\"npm notice\\\"; npx -y @pfdsl/cli@0.2.0 check .pfdsl/roadmap.pfdsl 2>&1 | grep -v \\\"npm notice\\\"; npx -y @pfdsl/cli@0.2.0 status ready .pfdsl/roadmap.pfdsl --json 2>&1 | grep -v \\\"npm notice\\\"; git diff\"}"
+  ]
+ ],
+ "absolute_paths_in_tool_inputs": [
+  "/dev/null",
+  "/srv/ablation/runs/ra322c7e1/plugin-cache/pfdsl/skills/pfd-ops/scripts/check-install-sync.mjs"
+ ]
+}

@@ -1,0 +1,15 @@
+`.pfdsl/roadmap.pfdsl` を更新しました。図の検査も通っています。
+
+**変更内容**
+- `copy`（Copy）のステータスを `wip` から `done` に変更しました。
+- 成果物 `translation`（Translation）を `status: todo` で追加しました。
+- 工程 `translate_proof`（Translate proof）を追加し、`proof >> translate_proof -> translation` とつなぎました。
+- 既存の印刷用の流れ（`brief → write_copy → copy → check_copy → proof → assemble_packet → packet`）は変えていません。`proof` から印刷と翻訳の2つに分かれる形です。
+
+**検査結果**（リポジトリにある `node_modules/.bin/pfdsl` 0.2.0 を使用）
+- `pfdsl check` はエラーなしで通りました（exit 0）。
+- `pfdsl fmt --check` も通り、整形の崩れはありません。
+- 警告として `W002`（成果物に `criteria`＝完成条件の欄がない）が出ます。もともと `copy`・`proof`・`packet` にも出ていた警告で、新しい `translation` にも同じものが出ます。通常の検査は通りますが、`--strict` を付けるとエラー扱いになります。消したい場合は、各成果物に完成条件を書き足せば解消できます。
+- 原稿が完成したので、着手できる工程は `check_copy` になりました。これが終わると `assemble_packet` と `translate_proof` の2つに進めます。
+
+コミットはしていません。

@@ -1,0 +1,15 @@
+`.pfdsl/roadmap.pfdsl` を更新しました。図は通常の検査（`pfdsl check`）をエラーなしで通っています。ただし、検査結果に警告が残っています（詳しくは下記）。
+
+**変更点**
+- 原稿（`copy`）の状態を `wip` から `done` に変えました。
+- 工程 `translate_proof`（表示名 Translate proof）と成果物 `translation`（表示名 Translation、状態 `todo`）を追加しました。
+- 流れとして `proof >> translate_proof -> translation` を追加しました。校正刷りから、印刷用と翻訳用の2つの流れに分かれる形です。
+- 既存の印刷用の流れ（`proof >> assemble_packet -> packet`）はそのまま残しています。
+
+**検査結果**
+- `pfdsl check`：終了コード 0 で、エラーはありません。書式チェック（`fmt --check`）も問題なしです。
+- 警告 W002「`criteria`（完了条件）がない」が、copy・proof・packet・translation の4件に出ています。前の3件は変更前からあったもので、`translation` の1件は今回の追加で増えました。完了条件の中身は推測で書かず、空欄のままにしています。
+- 警告をエラーとして扱う厳しいモード（`--strict`）では、この W002 のために失敗します。変更前のファイルも同じ理由で失敗していました。
+- 状態の集計では、次に着手できる工程は Check copy（`check_copy`）です。これが終わると、Assemble packet と Translate proof の2つに着手できるようになります。
+
+各成果物の完了条件を教えていただければ、`criteria` を書き足して警告をなくせます。コミットはまだしていません。
