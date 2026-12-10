@@ -79,8 +79,12 @@ export function registerDiff(
 			const otherResult = analyze(otherContent);
 			const fatal = otherResult.diagnostics.find((d) => d.severity === "error");
 			if (fatal) {
+				// YAML errors no longer carry their position in the message; the target may not be open.
+				const { line, column } = fatal.range.start;
+				const at =
+					fatal.code === "FM002" ? ` at line ${line}, column ${column}` : "";
 				vscode.window.showErrorMessage(
-					`PFDSL: Parse error in comparison target: ${fatal.message}`,
+					`PFDSL: Parse error in comparison target${at}: ${fatal.message}`,
 				);
 				return;
 			}
