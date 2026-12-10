@@ -817,6 +817,18 @@ function reportNonDeployableTarget(
 		if (deployRequested) console.log("Refusing to deploy.");
 		return false;
 	}
+	// The upstream repo's own mirror is restored by regenerating it, and its
+	// absence must not turn the deploy refusal into a missing-source error.
+	const upstreamMirror = role.kind === "upstream" && role.repoLocalRun;
+	if (
+		upstreamMirror &&
+		listInstallFiles(resolve(skillRoot, "install")).length === 0
+	) {
+		console.log(
+			`${deployRequested ? "Refusing to deploy. " : ""}The generated install/ mirror is missing or empty; run 'node scripts/gen-install.mjs' to regenerate it from the repo's own sources.`,
+		);
+		return true;
+	}
 	const { results } = checkInstallSync(skillRoot, targetRoot);
 	const issues = results.filter((r) => r.status !== "ok");
 	if (issues.length === 0) {
@@ -834,7 +846,7 @@ function reportNonDeployableTarget(
 	const remedy =
 		issues.length === 0
 			? ""
-			: role.kind === "upstream" && role.repoLocalRun
+			: upstreamMirror
 				? " install/ is generated from the repo's own sources — reconcile the difference in those sources, then run 'node scripts/gen-install.mjs' to regenerate the mirror (regenerating first discards any edit made directly to install/)."
 				: " If this copy is the older snapshot, update the plugin or re-run the check from the repo-local copy instead.";
 	console.log(

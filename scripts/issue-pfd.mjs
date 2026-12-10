@@ -181,10 +181,20 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 			throw new IssuePfdError(
 				`Issue #${issue} has several PFD sources (artifacts ${sources.map((a) => `#${a.number}`).join(", ")}); keep one`,
 			);
-		const source = sources[0]?.number;
-		const diagram = artifacts.find(
-			(a) => a.type === "embedded_html" && readStamp(a.body)?.source === source,
+		const diagrams = artifacts.filter(
+			(a) => a.type === "embedded_html" && readStamp(a.body),
 		);
+		// A source whose marker was deleted is still found through the one diagram
+		// stamped with it, so draw can show it as invalid-source.
+		const stamped =
+			diagrams.length === 1 &&
+			artifacts.find(
+				(a) =>
+					a.type === "generic" &&
+					a.number === readStamp(diagrams[0].body).source,
+			)?.number;
+		const source = sources[0]?.number ?? (stamped || undefined);
+		const diagram = diagrams.find((a) => readStamp(a.body).source === source);
 		return { source, diagram };
 	}
 	function requireSource(r, issue) {
@@ -211,14 +221,19 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 		const current = get(r, issue, source);
 		const model = extractModel(current.body);
 		let outcome;
+		const marked = current.body.startsWith(SOURCE_MARKER);
 		const checked =
-			model === null ? null : cli(["check", "-", "--no-color"], model);
+			!marked || model === null
+				? null
+				: cli(["check", "-", "--no-color"], model);
 		if (checked === null || checked.status !== 0) {
 			outcome = {
 				result: "invalid-source",
 				message: checked
 					? `${checked.stdout}${checked.stderr}`
-					: "The source artifact does not have exactly one ```pfdsl fence.",
+					: marked
+						? "The source artifact does not have exactly one ```pfdsl fence."
+						: `The source artifact does not start with the ${SOURCE_MARKER} marker line.`,
 			};
 		} else {
 			const rendered = cli(
@@ -253,9 +268,30 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 		return `diagram artifact #${number} shows source version ${current.version}`;
 	}
 
+	/** Mark file with origin unless it changed since it was read; otherwise say how to recover. */
+	function mark(file, before, model, origin) {
+		if (!readFileSync(file).equals(before))
+			return `${file} changed while writing to GitHub and was left as is. Version ${origin.version} holds what was published; run node scripts/issue-pfd.mjs pull ${origin.issue} --out <new file> and reapply the later edits there.`;
+		writeFileSync(file, `${model}${formatHeader(origin)}\n`);
+		return "";
+	}
+	/** Finish create or publish, adding the note from mark to whatever it ends with. */
+	function finish(kept, report) {
+		let done;
+		try {
+			done = report();
+		} catch (error) {
+			if (kept && error instanceof IssuePfdError) error.message += `\n${kept}`;
+			throw error;
+		}
+		if (kept) throw new IssuePfdError(`${done}\n${kept}`);
+		return done;
+	}
+
 	return {
 		async create(issue, file) {
-			const text = readFileSync(file, "utf8");
+			const before = readFileSync(file);
+			const text = before.toString("utf8");
 			if (splitHeader(text))
 				throw new IssuePfdError(
 					`${file} already belongs to an issue; use publish`,
@@ -278,8 +314,12 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 				source: created.number,
 				version: created.version,
 			};
-			writeFileSync(file, `${model}${formatHeader(origin)}\n`);
-			return `Created source artifact #${created.number} on #${issue}; ${draw(repository, issue)}`;
+			const kept = mark(file, before, model, origin);
+			return finish(
+				kept,
+				() =>
+					`Created source artifact #${created.number} on #${issue}; ${draw(repository, issue)}`,
+			);
 		},
 		async pull(issue, out) {
 			const { source } = requireSource(repository, issue);
@@ -299,7 +339,8 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 			return `Pulled source artifact #${source} version ${current.version} into ${out}`;
 		},
 		async publish(file) {
-			const parts = splitHeader(readFileSync(file, "utf8"));
+			const before = readFileSync(file);
+			const parts = splitHeader(before.toString("utf8"));
 			if (!parts)
 				throw new IssuePfdError(
 					`${file} has no "# issue-pfd:" origin line at its end; create or pull it first`,
@@ -344,16 +385,18 @@ export function createIssuePfd({ gh = runGh, cli = runCli, repository } = {}) {
 				throw new IssuePfdError(
 					`Published version ${mine.version}, but it overwrote ${describe(overwritten)}, written after the check. That content stays in the artifact history; merge it, then pull and publish again.`,
 				);
-			writeFileSync(
-				file,
-				`${model}${formatHeader({ ...origin, version: mine.version })}\n`,
-			);
+			const kept = mark(file, before, model, {
+				...origin,
+				version: mine.version,
+			});
 			const newer = later.filter((v) => v.version > mine.version);
-			if (newer.length)
-				throw new IssuePfdError(
-					`Published version ${mine.version}, but ${describe(newer)} followed it. Pull again before the next edit.`,
-				);
-			return `Published source artifact #${origin.source} version ${mine.version}; ${draw(r, origin.issue)}`;
+			return finish(kept, () => {
+				if (newer.length)
+					throw new IssuePfdError(
+						`Published version ${mine.version}, but ${describe(newer)} followed it. Pull again before the next edit.`,
+					);
+				return `Published source artifact #${origin.source} version ${mine.version}; ${draw(r, origin.issue)}`;
+			});
 		},
 		async publishDiagram(issue) {
 			return `Updated ${draw(repository, issue)}`;
@@ -395,8 +438,9 @@ Commands:
   status <issue>             Compare the diagram with the source: current, stale,
                              failed, invalid-source or missing
 
-The repository comes from GH_REPO or the git remote. Needs gh and a built CLI
-(make build). Exit codes: 0 done or current, 1 refused or not current, 2 usage.`;
+The repository comes from GH_REPO or the git remote. Needs a gh whose api
+command has --slurp, and a built CLI (make build). Exit codes: 0 done or
+current, 1 refused or not current, 2 usage.`;
 
 async function main(argv) {
 	const { values, positionals } = parseArgs({
