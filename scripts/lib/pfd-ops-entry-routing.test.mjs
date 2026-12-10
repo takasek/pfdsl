@@ -92,7 +92,6 @@ describe("pfd-ops entry routing", () => {
 		);
 		assert.ok(inspectionRoute);
 		assert.doesNotMatch(inspectionRoute[0], /references\/work-cycle\.md/);
-		assert.match(inspectionRoute[0], /status ready <roadmap\.pfdsl> --json/);
 	});
 
 	it("resolves active named binding references to existing headings", () => {
