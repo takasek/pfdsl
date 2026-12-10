@@ -11,9 +11,7 @@ description: |
 
 ## Syntax
 
-- `A >> P` — Artifact A as normal input to Process P
 - `A >>? P` — Artifact A as feedback input to Process P (dashed edge, no rank effect)
-- `P -> B` — Process P outputs Artifact B
 - Chain: `A >> P -> B >> Q -> C`
 - **Multiple inputs — always use set notation**: `[a, b] >> P` (preferred over two separate `a >> P` / `b >> P` lines)
 - Multiple outputs: `P -> [a, b]`
@@ -36,34 +34,6 @@ layout:
   direction: LR   # LR | RL | TB | BT (default LR)
   maxWidth: 120   # label wrap width in px (optional)
 
-artifact:
-  <id>:
-    label: 人間向けラベル
-    description: ...
-    status: done           # todo=未着手 | wip=生産中 | done=完了・受入済み | waiting=外部要因待ち | suspended=自主保留
-    criteria: ...           # 完了条件（todo/wip でも前宣言として書く）
-    location: path/to/file  # 実体ファイル・URL へのポインタ。可視化でリンクになる。相対パスは「この .pfdsl ファイルからの相対」で書く
-    owner: ...
-    group: <group-id>
-    tags: [ tag1, tag2 ]
-    parts: [ sub-artifact-id, ... ]
-    revises: <artifact-id>  # 同ファイル内の改版元 artifact ID
-    externalStakeholders: [ ... ]  # 変換グラフ外の読み手（外部提出先等。owner と対称。process にも指定可）
-    index: 1                # 外部ツール向け採番（D{index}/P{index}。任意。process にも指定可）
-
-process:
-  <id>:
-    label: ...
-    description: ...
-    location: path/to/file  # Artifact / Process 両方に指定可（実装ファイルへのポインタ）
-    owner: ...
-    group: <group-id>
-    tags: [ tag1, tag2 ]    # Artifact / Process 両方に指定可（group と対称）
-    command: npm run build  # 対応する実行コマンド
-    estimate: 2d            # 工数見積もり（形式自由）
-    subflow: child.pfdsl    # 子 PFD への展開リンク（[[SPEC_subflow_expansion]]）
-    boundary: { parent_id: child_id }  # subflow の親→子 artifact ID 対応表（1:1。載せない親の入出力は子の同じ ID と照合）
-
 group:
   <id>:
     label: ...
@@ -83,6 +53,8 @@ statusStyles:
   waiting:   { fillcolor: "#f8d7da", style: filled }
   suspended: { fillcolor: "#e2e3e5", style: filled }
 ```
+
+`artifact:` / `process:` の各 `<id>` に置ける項目は、artifact が `label` `description` `status` `criteria` `location` `owner` `group` `tags` `parts` `revises` `ref` `externalStakeholders` `index`、process が `label` `description` `location` `owner` `group` `tags` `command` `subflow` `boundary` `externalStakeholders` `index`。
 
 **値にコロン＋空白（`: `）を含むなら引用符で囲む。** `description: 例: 対応するケース` のようなプレーンスカラーは YAML がネストした mapping と解釈し、frontmatter 全体が `FM002: Invalid YAML in front matter` で失敗する。`label` / `description` / `criteria` 等の文字列値に `: ` が入る場合は `description: "例: 対応するケース"` のようにダブルクォートで囲むか、folded scalar（`>`）で書く。`tags` 等のシーケンス要素（`- 例: 対応するケース`）では FM002 すら出ず、要素が文字列でなく1キーの mapping として黙って読まれるため、`check` が通っても同じく引用符で囲む。値の中の `#` の扱いは `references/spec.md` の FM003 を参照。
 
@@ -157,14 +129,6 @@ PFD はタスクリストではなく成果物の変換グラフ。
 - セレクタに何を渡せるかを知らないときは `meta values <file> <field>` でそのフィールドの語彙（使われている値と件数）を引く。frontmatter の grep は要らない。`group` / `tags` は宣言セクションを持つため、宣言はされているがどのノードも使っていない値も件数 0 の行として出る。`status` など他のフィールドにも同じように使える
 - `Edit` する前に行番号だけ知りたいときは `graph locate <file> <id>` を使う（frontmatter 宣言行と本文の出現行を返す。フルファイル Read 不要）。特定フィールドだけ直接編集したいときは `--field <name[,name...]>` でそのフィールドの行番号も一緒に返す
 - 1ノードの kind・フィールド・隣接・出現行をまとめて知りたいときは `graph describe <file> <id>` 一回で済む（`meta get` + `graph neighbors` + `graph locate` を束ねたカード）
-
-## Typical task: update artifact status
-
-```bash
-pfdsl meta set <file> <artifact-id> status <status>   # todo|wip|done|waiting|suspended
-```
-
-Sets the status in place and validates in one step — always prefer it over hand-editing. Only if the CLI is genuinely unavailable, edit `status:` in the artifact's frontmatter and then run `check` to validate.
 
 ## Typical task: rename an id or regroup nodes
 

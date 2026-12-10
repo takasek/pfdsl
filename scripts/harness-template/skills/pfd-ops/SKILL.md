@@ -46,7 +46,7 @@ node {{{pluginRootExpression}}}/skills/pfd-ops/scripts/check-install-sync.mjs
 
 各運用 `.pfdsl` を扱うときは同名 sibling `.md` も読み、次の一意な経路で詳細を解決する。
 
-- **閲覧・分類・優先順位**: 採用済み roadmap では pfdsl スキルの CLI プリフライトを先に実施し、要求版を満たす CLI で `pfdsl status ready <roadmap.pfdsl> --json` を実行して着手可能集合と各工程の新規 ready 数を取得する。件数は優先順位を決めず、目的・期限・工数と併せて対象を選ぶ。作業項目の分類は roadmap companion が指す採用バックエンドに従う
+- **閲覧・分類・優先順位**: roadmap の新規 ready 数は優先順位を決めず、目的・期限・工数と併せて対象を選ぶ。作業項目の分類は roadmap companion が指す採用バックエンドに従う
 - **作業項目への着手**: `references/work-cycle.md` の選択・実行・受入・証拠の契約に従う。実行を制御する主体は1つに保つ
 - **終端ゲート**: `references/work-cycle.md` の終端ゲートと、binding の「PFD 固有の追加ゲート」の該当条件に従う
 - **モデルに関する知見の振り分け**: `references/work-cycle.md` の「知見と機械化」に従い、artifact・process・edge・criteria・boundary と、companion に記した対応関係や採用宣言の不整合を対象にする。`.pfdsl/workflow.pfdsl` と sibling companion はその構造的事実を解決するために読む。一般の開発・記録・監査手順の呼出しは採用先の入口が持つ
