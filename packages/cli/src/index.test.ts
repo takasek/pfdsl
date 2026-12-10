@@ -239,6 +239,19 @@ describe("command metadata parse surface (#1050)", () => {
 		);
 	});
 
+	it.each(
+		commandTargets,
+	)("$label help cites documents by URL, not by a repository path", async ({
+		argv,
+	}) => {
+		const help = (await run([...argv, "--help"])).stdout;
+		const bareDocPaths = help
+			.split(/\s+/)
+			.filter((word) => /(^|\/)docs\/[\w./-]+\.md/.test(word))
+			.filter((word) => !word.startsWith("https://"));
+		expect(bareDocPaths).toEqual([]);
+	});
+
 	it("meta sort --by without a value reports a command-formatted error", async () => {
 		const f = join(dir, "sort-missing-by.pfdsl");
 		writeFileSync(f, "z >> p -> a\n");
