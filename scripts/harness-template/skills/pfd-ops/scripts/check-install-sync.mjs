@@ -67,6 +67,34 @@ export function listInstallFiles(installDir) {
 	return results.sort();
 }
 
+/**
+ * List install/ files, refusing a source that lists nothing (#1615).
+ *
+ * The shipped install/ is never empty, so an empty listing means this copy
+ * lost its source (a partial extraction, a pruned cache), not that canonical
+ * dropped every file. Read as canonical, it would turn every recorded file
+ * into an orphan and the deploy would delete them all, and the check would
+ * report a target missing every file as in sync. Throwing before any write
+ * leaves the target and its manifest as they were, so restoring a complete
+ * copy is all the recovery needed.
+ * @param {string} installDir
+ * @returns {string[]}
+ */
+export function listInstallSourceFiles(installDir) {
+	if (!existsSync(installDir)) {
+		throw new Error(
+			`pfd-ops install/ not found at ${installDir}. This copy of the skill is incomplete; nothing was checked or written. Reinstall or update the plugin, then re-run.`,
+		);
+	}
+	const files = listInstallFiles(installDir);
+	if (files.length === 0) {
+		throw new Error(
+			`pfd-ops install/ at ${installDir} is empty. This copy of the skill is incomplete; nothing was checked or written. Reinstall or update the plugin, then re-run.`,
+		);
+	}
+	return files;
+}
+
 // Used only for values that must persist across runs (the deploy manifest) —
 // a plain byte comparison can't be used there since the canonical file it
 // would compare against may no longer exist by the time of a later check.
@@ -314,7 +342,7 @@ export function classifyTarget(skillRoot, targetRoot) {
  */
 export function checkInstallSync(skillRoot, targetRoot) {
 	const installDir = resolve(skillRoot, "install");
-	const files = listInstallFiles(installDir);
+	const files = listInstallSourceFiles(installDir);
 	const results = files.map((rel) => {
 		const targetPath = join(targetRoot, rel);
 		if (!existsSync(targetPath)) {
@@ -373,7 +401,7 @@ export function deployInstall(
 	{ overwriteLocalEdits = false, deleteEditedOrphans = false } = {},
 ) {
 	const installDir = resolve(skillRoot, "install");
-	const files = listInstallFiles(installDir);
+	const files = listInstallSourceFiles(installDir);
 	const copied = [];
 	const skipped = [];
 	const previousEntries = readManifest(targetRoot);
@@ -895,6 +923,17 @@ async function main() {
 			process.exit(3);
 		}
 	}
+	// Every path below that compares or deploys reads install/ as canonical, so
+	// a copy that lost it is refused up front rather than mid-way (#1615). 3 as
+	// for the other refusals: the argv was fine, the source it names is not.
+	if (enabled && !args.recordMigration) {
+		try {
+			listInstallSourceFiles(resolve(skillRoot, "install"));
+		} catch (e) {
+			console.error(e instanceof Error ? e.message : String(e));
+			process.exit(3);
+		}
+	}
 	if (!deployable) {
 		if (args.recordMigration) {
 			console.error(
@@ -984,14 +1023,6 @@ async function main() {
 			orphanSkipped,
 		);
 		if (skipped.length > 0 || orphanSkipped.length > 0) exitCode = 1;
-		if (
-			copied.length === 0 &&
-			skipped.length === 0 &&
-			removed.length === 0 &&
-			orphanSkipped.length === 0
-		) {
-			console.log("Nothing to deploy: install/ is empty.");
-		}
 	} else {
 		const { results, renameCandidates } = checkInstallSync(
 			skillRoot,

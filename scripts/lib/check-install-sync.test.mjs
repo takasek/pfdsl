@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	copyFileSync,
+	cpSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -55,6 +56,10 @@ function makeSkillRoot() {
 	writeFile(join(skillRoot, "install"), "a.txt", "canonical-a");
 	writeFile(join(skillRoot, "install"), "sub/b.txt", "canonical-b");
 	return skillRoot;
+}
+
+function copyDir(from, to) {
+	cpSync(from, to, { recursive: true });
 }
 
 function enableGithubIssues(target) {
@@ -520,6 +525,57 @@ describe("deployInstall", () => {
 		deployInstall(skillRoot, targetRoot);
 		assert.equal(statSync(join(targetRoot, "a.txt")).mode & 0o777, 0o755);
 	});
+});
+
+describe("install source guard", () => {
+	// #1615: a copy whose install/ went missing listed nothing, so deploy took
+	// every recorded file for an orphan of canonical and deleted it.
+	function deployedFixture(name) {
+		const skillRoot = makeSkillRoot();
+		const targetRoot = join(tmp, name);
+		deployInstall(skillRoot, targetRoot);
+		return { skillRoot, targetRoot };
+	}
+
+	function snapshot(targetRoot) {
+		return {
+			a: readFileSync(join(targetRoot, "a.txt"), "utf-8"),
+			b: readFileSync(join(targetRoot, "sub/b.txt"), "utf-8"),
+			manifest: readFileSync(
+				join(targetRoot, ".claude/pfd-ops-install-manifest.json"),
+				"utf-8",
+			),
+		};
+	}
+
+	for (const [label, breakSource] of [
+		["missing", (installDir) => rmSync(installDir, { recursive: true })],
+		[
+			"empty",
+			(installDir) => {
+				rmSync(installDir, { recursive: true });
+				mkdirSync(installDir);
+			},
+		],
+	]) {
+		it(`refuses to deploy or check from a ${label} install/ without touching the target`, () => {
+			const { skillRoot, targetRoot } = deployedFixture(`target-${label}`);
+			const before = snapshot(targetRoot);
+			breakSource(join(skillRoot, "install"));
+
+			assert.throws(() => deployInstall(skillRoot, targetRoot), /install\//);
+			assert.throws(
+				() =>
+					deployInstall(skillRoot, targetRoot, {
+						overwriteLocalEdits: true,
+						deleteEditedOrphans: true,
+					}),
+				/install\//,
+			);
+			assert.throws(() => checkInstallSync(skillRoot, targetRoot), /install\//);
+			assert.deepEqual(snapshot(targetRoot), before);
+		});
+	}
 });
 
 describe("classifyTarget", () => {
@@ -1014,6 +1070,59 @@ describe("CLI output", () => {
 		);
 		// A copy unrelated to any rename stays unannotated.
 		assert.match(stdout, /^ {2}unrelated\.txt$/m);
+	});
+
+	it("refuses a check and --deploy from a copy whose install/ is gone, and recovers once it is back", () => {
+		const skillRoot = join(tmp, "skill-cli-no-source");
+		const targetRoot = join(tmp, "target-cli-no-source");
+		writeFile(join(skillRoot, "install"), "a.txt", "canonical-a");
+		writeFile(join(skillRoot, "install"), "sub/b.txt", "canonical-b");
+		mkdirSync(targetRoot, { recursive: true });
+		enableGithubIssues(targetRoot);
+		assert.equal(runCli(skillRoot, targetRoot, ["--deploy"]).status, 0);
+		const manifestPath = join(
+			targetRoot,
+			".claude/pfd-ops-install-manifest.json",
+		);
+		const manifest = readFileSync(manifestPath, "utf-8");
+
+		const installDir = join(skillRoot, "install");
+		const stash = join(tmp, "stashed-install");
+		copyDir(installDir, stash);
+		for (const emptied of [false, true]) {
+			rmSync(installDir, { recursive: true, force: true });
+			if (emptied) mkdirSync(installDir);
+			for (const extra of [
+				[],
+				["--deploy"],
+				["--deploy", "--overwrite-local-edits", "--delete-edited-orphans"],
+			]) {
+				const result = runCli(skillRoot, targetRoot, extra);
+				assert.equal(result.status, 3, `${emptied} ${extra}`);
+				assert.match(result.stderr, /install\//);
+				assert.match(
+					result.stderr,
+					new RegExp(emptied ? "empty" : "not found"),
+				);
+				assert.equal(
+					readFileSync(join(targetRoot, "a.txt"), "utf-8"),
+					"canonical-a",
+				);
+				assert.equal(
+					readFileSync(join(targetRoot, "sub/b.txt"), "utf-8"),
+					"canonical-b",
+				);
+				assert.equal(readFileSync(manifestPath, "utf-8"), manifest);
+			}
+		}
+
+		rmSync(installDir, { recursive: true });
+		copyDir(stash, installDir);
+		const checked = runCli(skillRoot, targetRoot);
+		assert.equal(checked.status, 0, checked.stderr);
+		assert.match(checked.stdout, /in sync/);
+		assert.equal(runCli(skillRoot, targetRoot, ["--deploy"]).status, 0);
+		assert.equal(readFileSync(manifestPath, "utf-8"), manifest);
 	});
 
 	it("exits non-zero with a migration message when given the retired --force", () => {

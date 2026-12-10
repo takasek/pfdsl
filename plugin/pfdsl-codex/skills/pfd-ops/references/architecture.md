@@ -215,6 +215,10 @@ pfdsl 開発リポ固有の例:
 素の `--deploy` はローカル編集がないファイルをコピーし、ローカル編集がない orphan を削除する。`--overwrite-local-edits` は残るパスのローカル編集を canonical で上書きし、`--delete-edited-orphans` は消えるパスのローカル編集ごと削除する。旧ファイルの掃除ではまず素の deploy を実行し、編集済みとして残ったパスだけについて追加 flag の要否を判断する。
 誰も編集していないのに同じファイルが deploy のたびに `Skipped` として残る場合は、旧版から更新した採用先に特有の状態である可能性がある。flag で上書きする前、また上流へ報告する前に、上流リポの [migration guide](https://github.com/takasek/pfdsl/blob/main/docs/migration-guide.md#files-reported-as-skipped-on-every-deploy) の該当節で確かめ方を確認する。
 
+実行中のコピーの `install/` が無いか空の場合、採用リポでの検査と `--deploy` は何も比較・書込みせずに exit 3 で拒否する。
+空の一覧を canonical として扱うと、配置済みファイルがすべて orphan と判定されて削除されるためである。
+完全な plugin を入れ直してから再実行すれば、配置済みファイルと manifest はそのまま使える。
+
 `Possible renames` は canonical 側の rename が新旧パスの `missing` と `orphaned` に分かれて見えている状態を表す。新パスを信用する前に旧パスのローカル編集を引き継ぐ。
 
 上流 main との版差・bundle 内容差は取得も通知もしない。移行が必要かどうかは採用先の `appliedMigration` と実行中 plugin の照合で判断する。旧呼出しとの互換のため `--upstream` は受け付けるが、追加の処理や通知は行わない。
