@@ -57,6 +57,13 @@ function makeSkillRoot() {
 	return skillRoot;
 }
 
+function copyDirectory(from, to) {
+	for (const rel of listInstallFiles(from)) {
+		mkdirSync(dirname(join(to, rel)), { recursive: true });
+		copyFileSync(join(from, rel), join(to, rel));
+	}
+}
+
 function enableGithubIssues(target) {
 	writeFile(
 		target,
@@ -293,6 +300,23 @@ describe("checkInstallSync rename candidates", () => {
 });
 
 describe("deployInstall", () => {
+	it("throws before writing anything when install/ is missing or empty (#1615)", () => {
+		const skillRoot = makeSkillRoot();
+		const targetRoot = join(tmp, "target-guard");
+		deployInstall(skillRoot, targetRoot);
+		const manifest = readManifest(targetRoot);
+		rmSync(join(skillRoot, "install"), { recursive: true });
+		assert.throws(() => deployInstall(skillRoot, targetRoot), /is missing/);
+		assert.throws(() => checkInstallSync(skillRoot, targetRoot), /is missing/);
+		mkdirSync(join(skillRoot, "install"));
+		assert.throws(() => deployInstall(skillRoot, targetRoot), /is empty/);
+		assert.equal(
+			readFileSync(join(targetRoot, "a.txt"), "utf8"),
+			"canonical-a",
+		);
+		assert.deepEqual(readManifest(targetRoot), manifest);
+	});
+
 	it("updates an unedited deployment and records the installed canonical hash", () => {
 		const skillRoot = makeSkillRoot();
 		const targetRoot = join(tmp, "target-upgrade");
@@ -835,6 +859,56 @@ describe("CLI output", () => {
 		const { status, stdout } = runCli(skillRoot, target);
 		assert.equal(status, 0);
 		assert.match(stdout, /in sync/);
+	});
+
+	describe("over a missing or empty install/ (#1615)", () => {
+		function snapshot(target) {
+			return [
+				"a.txt",
+				"sub/b.txt",
+				".claude/pfd-ops-install-manifest.json",
+			].map((rel) => readFileSync(join(target, rel), "utf8"));
+		}
+
+		for (const [label, breakInstall] of [
+			["missing", (installDir) => rmSync(installDir, { recursive: true })],
+			[
+				"empty",
+				(installDir) => {
+					rmSync(installDir, { recursive: true });
+					mkdirSync(join(installDir, "sub"), { recursive: true });
+				},
+			],
+		]) {
+			it(`refuses check and --deploy without touching the target when install/ is ${label}, and recovers once it is restored`, () => {
+				const skillRoot = makeSkillRoot();
+				const installDir = join(skillRoot, "install");
+				const target = join(tmp, `target-install-${label}`);
+				enableGithubIssues(target);
+				deployInstall(skillRoot, target);
+				const before = snapshot(target);
+				const saved = join(tmp, `saved-install-${label}`);
+				copyDirectory(installDir, saved);
+				breakInstall(installDir);
+
+				for (const extra of [[], ["--deploy"]]) {
+					const { status, stdout, stderr } = runCli(skillRoot, target, extra);
+					assert.equal(status, 3, `${extra.join(" ")}: ${stdout}${stderr}`);
+					assert.match(stderr, new RegExp(`install/ tree is ${label}`));
+					assert.doesNotMatch(stdout, /in sync|Removed/);
+					assert.deepEqual(snapshot(target), before);
+				}
+
+				rmSync(installDir, { recursive: true, force: true });
+				copyDirectory(saved, installDir);
+				const check = runCli(skillRoot, target);
+				assert.equal(check.status, 0, check.stdout + check.stderr);
+				assert.match(check.stdout, /in sync/);
+				const deploy = runCli(skillRoot, target, ["--deploy"]);
+				assert.equal(deploy.status, 0, deploy.stdout + deploy.stderr);
+				assert.deepEqual(snapshot(target), before);
+			});
+		}
 	});
 
 	it("describes both outdated and edited adopter files as different from the bundle", () => {

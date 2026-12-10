@@ -68,6 +68,29 @@ export function listInstallFiles(installDir) {
 	return results.sort();
 }
 
+/**
+ * Say why installDir cannot serve as the canonical source, or return null.
+ * A missing or empty install/ means this copy of the skill is incomplete,
+ * not that canonical dropped every file: treating it as the latter would
+ * remove every deployed file and empty the manifest (#1615).
+ * @param {string} installDir
+ * @returns {string | null}
+ */
+export function installSourceProblem(installDir) {
+	if (!isDirectory(installDir)) {
+		return `This copy's install/ tree is missing (${installDir}), so it cannot be compared with or deployed to the target. Reinstall or update the plugin, then re-run.`;
+	}
+	if (listInstallFiles(installDir).length === 0) {
+		return `This copy's install/ tree is empty (${installDir}), so it cannot be compared with or deployed to the target. Reinstall or update the plugin, then re-run.`;
+	}
+	return null;
+}
+
+function assertInstallSource(installDir) {
+	const problem = installSourceProblem(installDir);
+	if (problem !== null) throw new Error(problem);
+}
+
 // Used only for values that must persist across runs (the deploy manifest) —
 // a plain byte comparison can't be used there since the canonical file it
 // would compare against may no longer exist by the time of a later check.
@@ -315,6 +338,7 @@ export function classifyTarget(skillRoot, targetRoot) {
  */
 export function checkInstallSync(skillRoot, targetRoot) {
 	const installDir = resolve(skillRoot, "install");
+	assertInstallSource(installDir);
 	const files = listInstallFiles(installDir);
 	const results = files.map((rel) => {
 		const targetPath = join(targetRoot, rel);
@@ -374,6 +398,9 @@ export function deployInstall(
 	{ overwriteLocalEdits = false, deleteEditedOrphans = false } = {},
 ) {
 	const installDir = resolve(skillRoot, "install");
+	// Before any write: an absent source must not read as "canonical dropped
+	// every file", which would delete each deployed file (#1615).
+	assertInstallSource(installDir);
 	const files = listInstallFiles(installDir);
 	const copied = [];
 	const skipped = [];
@@ -896,6 +923,15 @@ async function main() {
 			process.exit(3);
 		}
 	}
+	// Every remaining branch that reads install/ needs it present and non-empty;
+	// an incomplete copy is refused before anything is compared or written.
+	if (enabled && !args.recordMigration) {
+		const problem = installSourceProblem(resolve(skillRoot, "install"));
+		if (problem !== null) {
+			console.error(problem);
+			process.exit(3);
+		}
+	}
 	if (!deployable) {
 		if (args.recordMigration) {
 			console.error(
@@ -985,14 +1021,6 @@ async function main() {
 			orphanSkipped,
 		);
 		if (skipped.length > 0 || orphanSkipped.length > 0) exitCode = 1;
-		if (
-			copied.length === 0 &&
-			skipped.length === 0 &&
-			removed.length === 0 &&
-			orphanSkipped.length === 0
-		) {
-			console.log("Nothing to deploy: install/ is empty.");
-		}
 	} else {
 		const { results, renameCandidates } = checkInstallSync(
 			skillRoot,
