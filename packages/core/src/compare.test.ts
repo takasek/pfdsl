@@ -1,38 +1,46 @@
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { compareIds } from "./compare.js";
 
 describe("compareIds", () => {
-	it("orders ascending, like the localeCompare it replaces", () => {
-		expect(compareIds("a", "b")).toBeLessThan(0);
-		expect(compareIds("b", "a")).toBeGreaterThan(0);
-		expect(compareIds("a", "a")).toBe(0);
-	});
-
-	// The reason this function exists: under a Turkish collation the host
-	// locale flips this pair, and the sorted output is committed (#640).
-	it("keeps 'i' before 'I' regardless of the host locale", () => {
-		expect(compareIds("i", "I")).toBeLessThan(0);
-	});
-
-	it("agrees with an explicitly en-US comparison on a mixed-case set", () => {
-		const ids = ["Impl", "impl", "Spec", "spec", "code", "Code"];
-		expect([...ids].sort(compareIds)).toEqual(
-			[...ids].sort((a, b) => a.localeCompare(b, "en-US")),
-		);
-	});
-
-	it("orders case-insensitively first, as collation does rather than code points", () => {
-		// A code-point sort would put every uppercase letter before "a".
-		expect([...["b", "A", "a", "B"]].sort(compareIds)).toEqual([
-			"a",
-			"A",
+	it("orders mixed-case and accented IDs consistently and treats identical IDs as equal", () => {
+		expect(["é", "B", "E", "b", "e", "要求"].sort(compareIds)).toEqual([
 			"b",
 			"B",
+			"e",
+			"E",
+			"é",
+			"要求",
 		]);
+		expect(compareIds("要求", "要求")).toBe(0);
+		expect(compareIds("b", "a")).toBeGreaterThan(0);
 	});
 
-	it("orders non-ASCII ids without throwing", () => {
-		const ids = ["要求", "設計", "spec"];
-		expect([...ids].sort(compareIds)).toHaveLength(3);
+	it("keeps i before I when the host sorts I first", () => {
+		// Node picks its default collation at startup. Use the same built API
+		// that the CLI and exporters call, in a process with a Turkish locale.
+		const output = execFileSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"--eval",
+				`
+			import { compareIds } from "@pfdsl/core";
+			console.log(JSON.stringify({
+				hostOrder: ["i", "I"].sort(new Intl.Collator().compare),
+				pfdslOrder: ["I", "i"].sort(compareIds),
+			}));
+		`,
+			],
+			{
+				cwd: new URL("..", import.meta.url),
+				env: { ...process.env, LANG: "tr_TR.UTF-8", LC_ALL: "tr_TR.UTF-8" },
+				encoding: "utf8",
+			},
+		);
+		expect(JSON.parse(output)).toEqual({
+			hostOrder: ["I", "i"],
+			pfdslOrder: ["i", "I"],
+		});
 	});
 });
