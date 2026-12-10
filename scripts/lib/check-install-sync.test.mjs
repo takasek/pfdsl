@@ -8,6 +8,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -466,6 +467,53 @@ describe("deployInstall", () => {
 		assert.equal(existsSync(join(targetRoot, "sub", "b.txt")), false);
 	});
 
+	it("refuses an install/ that is missing or empty without touching deployed files or the manifest", () => {
+		const skillRoot = makeSkillRoot();
+		const targetRoot = join(tmp, "target-incomplete-copy");
+		deployInstall(skillRoot, targetRoot);
+		const manifestPath = join(
+			targetRoot,
+			".claude/pfd-ops-install-manifest.json",
+		);
+		const manifestBefore = readFileSync(manifestPath, "utf-8");
+
+		const installDir = join(skillRoot, "install");
+		const stash = join(tmp, "install-stash");
+		rmSync(stash, { recursive: true, force: true });
+		mkdirSync(stash);
+		for (const rel of listInstallFiles(installDir)) {
+			writeFile(stash, rel, readFileSync(join(installDir, rel)));
+		}
+		for (const emptied of ["missing", "empty"]) {
+			rmSync(installDir, { recursive: true, force: true });
+			if (emptied === "empty") mkdirSync(installDir);
+			assert.throws(
+				() => deployInstall(skillRoot, targetRoot),
+				emptied === "missing" ? /no install\/ tree/ : /install\/ tree is empty/,
+			);
+			assert.throws(() => checkInstallSync(skillRoot, targetRoot));
+			assert.equal(
+				readFileSync(join(targetRoot, "a.txt"), "utf-8"),
+				"canonical-a",
+			);
+			assert.equal(
+				readFileSync(join(targetRoot, "sub/b.txt"), "utf-8"),
+				"canonical-b",
+			);
+			assert.equal(readFileSync(manifestPath, "utf-8"), manifestBefore);
+		}
+
+		// Restoring the complete copy is all a retry needs.
+		for (const rel of listInstallFiles(stash)) {
+			writeFile(installDir, rel, readFileSync(join(stash, rel)));
+		}
+		const { results } = checkInstallSync(skillRoot, targetRoot);
+		assert.ok(results.every((r) => r.status === "ok"));
+		const { removed } = deployInstall(skillRoot, targetRoot);
+		assert.deepEqual(removed, []);
+		assert.equal(readFileSync(manifestPath, "utf-8"), manifestBefore);
+	});
+
 	it("skips removing an orphaned file that was locally modified, unless forced", () => {
 		const skillRoot = makeSkillRoot();
 		const targetRoot = join(tmp, "target-orphan-edited");
@@ -877,6 +925,49 @@ describe("CLI output", () => {
 			readFileSync(join(target, "scripts/lib/fixture-tool.mjs"), "utf-8"),
 			"canonical\n",
 		);
+	});
+
+	it("refuses a check and a deploy from a copy whose install/ is gone, leaving the deployment intact (#1615)", () => {
+		const skillRoot = makeSkillRoot();
+		const target = join(tmp, "target-incomplete-plugin");
+		mkdirSync(target, { recursive: true });
+		writeFile(target, ".git", "gitdir: elsewhere\n");
+		enableGithubIssues(target);
+		assert.equal(runCli(skillRoot, target, ["--deploy"]).status, 0);
+		const manifestPath = join(target, ".claude/pfd-ops-install-manifest.json");
+		const manifestBefore = readFileSync(manifestPath, "utf-8");
+
+		const installDir = join(skillRoot, "install");
+		const stash = join(tmp, "install-stash-cli");
+		renameSync(installDir, stash);
+		for (const extra of [
+			[],
+			["--deploy"],
+			["--deploy", "--delete-edited-orphans"],
+		]) {
+			const result = runCli(skillRoot, target, extra);
+			assert.equal(result.status, 3, result.stdout + result.stderr);
+			assert.match(result.stderr, /no install\/ tree/);
+			assert.doesNotMatch(
+				result.stdout,
+				/in sync|Removed|Wrote deploy manifest/,
+			);
+			assert.equal(readFileSync(join(target, "a.txt"), "utf-8"), "canonical-a");
+			assert.equal(readFileSync(manifestPath, "utf-8"), manifestBefore);
+		}
+		mkdirSync(installDir);
+		const empty = runCli(skillRoot, target, ["--deploy"]);
+		assert.equal(empty.status, 3);
+		assert.match(empty.stderr, /install\/ tree is empty/);
+		assert.equal(readFileSync(manifestPath, "utf-8"), manifestBefore);
+
+		rmSync(installDir, { recursive: true });
+		renameSync(stash, installDir);
+		const check = runCli(skillRoot, target);
+		assert.equal(check.status, 0, check.stdout + check.stderr);
+		assert.match(check.stdout, /in sync/);
+		assert.equal(runCli(skillRoot, target, ["--deploy"]).status, 0);
+		assert.equal(readFileSync(manifestPath, "utf-8"), manifestBefore);
 	});
 
 	it("uses the containing repository for its declaration and deployed files", () => {

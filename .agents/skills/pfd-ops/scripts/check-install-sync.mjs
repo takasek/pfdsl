@@ -68,6 +68,32 @@ export function listInstallFiles(installDir) {
 	return results.sort();
 }
 
+/**
+ * The canonical install/ listing, refusing a missing or empty tree.
+ *
+ * Every non-empty adopter deployment has at least one canonical file, so an
+ * empty listing means this distribution copy lost its install/ tree (a partial
+ * extraction, a pruned cache), not that the release dropped every file. Read
+ * as a real listing, it would make every deployed file an orphan and a deploy
+ * would delete them all and empty the manifest, while a later check would then
+ * report "in sync" (#1615). Throwing here, before any write, keeps the deployed
+ * files and the manifest as they were, so restoring the complete copy is
+ * enough to check or deploy again.
+ * @param {string} installDir
+ * @returns {string[]}
+ */
+export function requireInstallFiles(installDir) {
+	const files = listInstallFiles(installDir);
+	if (files.length === 0) {
+		throw new Error(
+			`${existsSync(installDir) ? "This copy's install/ tree is empty" : "This copy has no install/ tree"} (${installDir}).\n` +
+				"The plugin copy is incomplete, so nothing was checked or written: deployed files and the deploy manifest are unchanged.\n" +
+				"Reinstall or update the plugin to restore the complete copy, then run this again.",
+		);
+	}
+	return files;
+}
+
 // Used only for values that must persist across runs (the deploy manifest) —
 // a plain byte comparison can't be used there since the canonical file it
 // would compare against may no longer exist by the time of a later check.
@@ -315,7 +341,7 @@ export function classifyTarget(skillRoot, targetRoot) {
  */
 export function checkInstallSync(skillRoot, targetRoot) {
 	const installDir = resolve(skillRoot, "install");
-	const files = listInstallFiles(installDir);
+	const files = requireInstallFiles(installDir);
 	const results = files.map((rel) => {
 		const targetPath = join(targetRoot, rel);
 		if (!existsSync(targetPath)) {
@@ -374,7 +400,7 @@ export function deployInstall(
 	{ overwriteLocalEdits = false, deleteEditedOrphans = false } = {},
 ) {
 	const installDir = resolve(skillRoot, "install");
-	const files = listInstallFiles(installDir);
+	const files = requireInstallFiles(installDir);
 	const copied = [];
 	const skipped = [];
 	const previousEntries = readManifest(targetRoot);
@@ -896,6 +922,18 @@ async function main() {
 			process.exit(3);
 		}
 	}
+	// Every branch below that reads install/ runs only when enabled. Refusing
+	// here, before the first of them, keeps an incomplete copy from reaching
+	// both the check (which would read every deployed file as an orphan) and
+	// the deploy (which would delete them) (#1615).
+	if (enabled) {
+		try {
+			requireInstallFiles(resolve(skillRoot, "install"));
+		} catch (e) {
+			console.error(e instanceof Error ? e.message : String(e));
+			process.exit(3);
+		}
+	}
 	if (!deployable) {
 		if (args.recordMigration) {
 			console.error(
@@ -985,14 +1023,6 @@ async function main() {
 			orphanSkipped,
 		);
 		if (skipped.length > 0 || orphanSkipped.length > 0) exitCode = 1;
-		if (
-			copied.length === 0 &&
-			skipped.length === 0 &&
-			removed.length === 0 &&
-			orphanSkipped.length === 0
-		) {
-			console.log("Nothing to deploy: install/ is empty.");
-		}
 	} else {
 		const { results, renameCandidates } = checkInstallSync(
 			skillRoot,
