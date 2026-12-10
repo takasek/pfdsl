@@ -249,76 +249,64 @@ proposal 起草での「既存構造」は対象 spec の現行 frontmatter キ�
 
 ## 生成物の再生成と自動ドリフト検査（gen-skill / gen-plugin / gen-samples / gen-readme-cli）
 
-`docs/spec/spec.md` / `docs/samples/` を変更したら `make gen-skill`（スキル `references/`）・`make gen-samples`（サンプル `.dot` / README / `.svg`）で生成物を再生成する。`packages/cli/src/` の CLI コマンド定義を変更したら `make gen-readme-cli`（README `## CLI` セクション）で再生成する。
+### 何を変えたら何を実行するか
 
-**`make gen-samples` 実行後**: `.dot` / `.svg` / README はいずれも決定論的（純 JS + `@pfdsl/preview-engine` の wasm graphviz）に生成されるため、再生成された全ファイルの差分をそのままステージしてよい（#588）。
+- `docs/spec/spec.md` / `docs/samples/` を変えたら、`make gen-skill`（スキル `references/`）と `make gen-samples`（サンプルの `.dot` / README / `.svg`）を実行する。
+- `packages/cli/src/` の CLI コマンド定義を変えたら、`make gen-readme-cli`（README の `## CLI` セクション）を実行する。
+- 配布 skill・command・agent の正本、ルート指示・設定・hook の正本、`pfd-implementer` の正本、または gen-skill の入力を変えたら、`pnpm -r build && make gen-plugin` を実行する。
+- `install/` の生成元・テンプレートを変えたら `make gen-plugin` を実行する（`make gen-install` だけでは plugin 側が揃わない）。テンプレートを増減した場合は `scripts/lib/install-templates.mjs` の明示リストも更新する。
 
-配布 skill・command・agent の canonical input は、`scripts/lib/harness-inventory.mjs` が宣言する `scripts/harness-template/skills`・`scripts/harness-template/commands`・`scripts/harness-template/agents` である。ハーネス別の本文は明示 section と raw path variable で表し、指定したファイルだけを厳密に描画する。ルート指示・設定・hook の正本は `scripts/root-instructions-template/INSTRUCTIONS.md`・`.claude/settings.json`・`hooks/` に置く。
-このリポ専用の `pfd-implementer` は `scripts/repo-agent-template/pfd-implementer.md` を正本とし、同じ生成器で `.claude/agents/pfd-implementer.md` と `.codex/agents/pfd-implementer.toml` を生成する。plugin への同梱対象には含めない。
-ルート指示文書は`CLAUDE.md`と`AGENTS.md`のどちらもこのテンプレートからの生成物であり、手書き入力ではない（#1160）。Claude CodeとCodexのadapterは同じinventoryを消費する。`.claude/skills/pfdsl` は中立生成物 `generated/skills/pfdsl` への生成symlinkであり、canonical inputでも編集先でもない。
+`make gen-plugin` は Claude Code root の `plugin/pfdsl/`、Codex root の `plugin/pfdsl-codex/`、`CLAUDE.md`・`AGENTS.md`・`.agents/`・`.codex/`・`install/` をまとめて再生成する。
+dist が無いときは `node scripts/gen-plugin-dist-independent.mjs` を使えるが、`plugin/pfdsl/skills/pfdsl/SKILL.md` は再生成されない。
+`make gen-samples` の出力は決定論的なので、再生成された全ファイルの差分をそのまま stage してよい。
+`make gen-samples` / `make gen-skill` の出力は数百行に及ぶため、成否は終了コードで、変更は `git status --short docs/samples/ plugin/pfdsl/ plugin/pfdsl-codex/ AGENTS.md .agents/ .codex/` で確かめれば足りる。
 
-これらの入力、またはgen-skillの入力を変更したら、`pnpm -r build && make gen-plugin` を実行する。これはClaude Code rootの`plugin/pfdsl/`とCodex native rootの`plugin/pfdsl-codex/`、リポジトリの`CLAUDE.md`・`AGENTS.md`・`.agents/`・`.codex/`を同時に再生成する。公式Codex validator/runtimeはplugin rootの`skills/`を固定するため、異なるClaude Code/Codex skill treeを単一rootに同居させない。生成先は手編集しない。編集元を直して同じコマンドで再生成する。distが無い、または鮮度確認だけを行う場合は`node scripts/gen-plugin-dist-independent.mjs`を使えるが、Claude rootの`plugin/pfdsl/skills/pfdsl/SKILL.md`は含まれない。
+### 正本と生成物
 
-Codex pluginのmanifestは`plugin/pfdsl-codex/.codex-plugin/plugin.json`にあり、現在`Skills` capabilityのみを表す。hookはtop-level manifest fieldではなくplugin同梱の`plugin/pfdsl-codex/hooks/hooks.json`を既定discoveryして公開する。Codex runtimeはhook commandへ`CLAUDE_PLUGIN_ROOT`互換環境を与えるため、Claude Codeと同一のhook textを使う。Codex native agentはリポジトリ側の`.codex/agents/`へ生成し、`.codex/hooks.json`はrepo-local hook設定として残す。`.codex/config.toml`はtrusted projectの`workspace-write`と`on-request` approvalを維持しながらsandbox内network accessを有効にする。Codexではcommandとskillが同じplugin skill名前空間を共有するため、同名の場合は生成器がcommand側を`source-command-<name>`へ改名する。
+- 配布 skill・command・agent の正本は、`scripts/lib/harness-inventory.mjs` が宣言する `scripts/harness-template/skills`・`scripts/harness-template/commands`・`scripts/harness-template/agents` である。
+- ルート指示・設定・hook の正本は `scripts/root-instructions-template/INSTRUCTIONS.md`・`.claude/settings.json`・`hooks/` である。
+- `pfd-implementer` は `scripts/repo-agent-template/pfd-implementer.md` を正本とし、`.claude/agents/pfd-implementer.md` と `.codex/agents/pfd-implementer.toml` へ生成する。plugin には同梱しない。
+- `.claude/skills/pfd-ops/install/**` の生成元・生成器・向きは `pipeline.pfdsl` の `ops_install_sources >> gen_install -> ops_install_templates` が一次情報である。`install/` の一次情報は repo ルートの明示リストであり、中立テンプレートへ複製しない。
+- `.claude/skills/pfdsl` は中立生成物 `generated/skills/pfdsl` への symlink であり、編集先ではない。
 
-`.claude/skills`・`.claude/commands`・`.claude/agents` の配布対象と `pfd-implementer` は生成物であり、手編集しない。ほかの手書きのメンテナ専用資産は既存の `.claude/` 正本に残す。`install/` の一次情報は repo ルートの明示リストであり、中立テンプレートへ複製しない。
+生成物（`plugin/`、`CLAUDE.md`・`AGENTS.md`・`.agents/`・`.codex/`、`.claude/skills`・`.claude/commands`・`.claude/agents` の配布対象と `pfd-implementer`、`install/`）は手編集しない。
+正本を直して同じコマンドで再生成する。
+ほかの手書きのメンテナ専用資産は既存の `.claude/` 正本に残す。
+Claude Code と Codex の異なる skill tree を単一の plugin root に同居させない（公式 Codex validator が root の `skills/` を固定するため）。
 
-再生成漏れは機械的に検出されるため手動チェックは不要である。gen-skill / gen-plugin の identity はpre-commit（各々の入力 staged 時）とCI（check-gen-plugin.yml）、`.dot` / README のドリフトはgraphviz-exporterのvitestテスト、`.svg` のドリフトはpreview-engineのvitestテスト（いずれもpre-commitの`docs/samples/` staged時とCI test）、README `## CLI` セクションのドリフトは`make check-readme-cli`（pre-commitの`packages/cli/src/` / `README.md` staged時とCI test.yml）が検査する。`references/*.md`を含むpluginのdist非依存部分は`scripts/gen-plugin-dist-independent.mjs`が生成し、pre-commitの結合`gen-plugin-bulk` gateはClaude rootの`plugin/pfdsl/`、Codex rootの`plugin/pfdsl-codex/`、`AGENTS.md`、`.agents/`、`.codex/`を同時に比較する。distがstaleでClaude pfdsl SKILL.md部分の検査がskipされても、このdriftはここで止まる（#593。前身は#586のreferences専用検査で、粒度拡張の経緯は`scripts/pre-commit`の当該コメントが一次情報）。
+### ドリフト検査とコミット
 
-**dist 鮮度の機械検査**: pre-commit の drift 検査（README `## CLI` セクション・gen-skill の SKILL.md 部分・gen-plugin）は対象 dist（`packages/cli/dist/cli.js` 等）を実行または import して出力を取得する。`scripts/lib/dist-freshness.mjs` が dist の mtime を sibling `src/` の最新 mtime と比較し、dist が存在しない場合と同様に古い場合も検査を skip して「run 'pnpm -r build'」を促す（#450/#452）。skip は「検査対象が信頼できないので判定を CI に委ねる」意味であり、ローカルで検査 PASS しなかったからといって drift が無いとは限らない — コミット前に `pnpm -r build` を済ませて skip を解消してから判断する。gen-skill の `references/*.md` 部分と gen-plugin の SKILL.md 以外の部分は dist に触れないため、この skip の影響を受けない（#586 / #593）。
+再生成漏れは pre-commit（`scripts/lib/drift-gates.mjs`）、CI（`check-gen-plugin.yml`・`check-pfd-ops-sync.yml`・`test.yml`）、終端ゲート・`make push`・release（`scripts/check-generation.mjs`）が検出し、実行すべき再生成コマンドを印字する。
+自動 stage・自動コミットはされないので、生成元と生成物は同じコミットに入れる。
+コミット分割の規則は `.pfdsl/bindings/pfd-ops.md`「このリポの作業規律」の「レビュー」と「PR と統合」にあるコミット粒度ゲートが一次情報であり、このリポで該当する検査は `gen-plugin` と `gen-install` である。
 
-**pfd-ops `install/` は生成物**: `.claude/skills/pfd-ops/install/**` は手編集しない。
-生成の構造（ソース・生成器・向き）は `pipeline.pfdsl` の `ops_install_sources >> gen_install -> ops_install_templates` が一次情報 — ここには手続きだけを書く。
-配布対象は `scripts/lib/install-templates.mjs` の明示リストが決める（`scripts/pfdsl/` には配布しない repo ローカルの `*.test.mjs` が同居するため、glob でなく明示リストにしている）。
-テンプレートを増減したらこのリストも更新する。
+pre-commit は dist が無いか src より古いと、dist を読む検査を skip して note を出す。
+dist を読まない生成物の drift は、dist が古くても bulk gate が止める。
+skip は drift が無いことを意味しないので、コミット前に `pnpm -r build` を済ませて skip を解消してから判断する。
 
-drift 検査は pre-commit（`gen-install` の check_drift。他の drift 検査と違い dist を要求しないので、ビルド未実施でもローカルで走る）と CI（`check-pfd-ops-sync.yml`）が行う。
-pre-commit は index の凍結コピーを隔離した repository に展開し、その中の生成器・入力・出力・trigger を使って検査する。
-無関係な未stage編集や未追跡生成物は検査へ混ざらず、成功・失敗とも元の作業ツリーと index を書き換えない。
-隔離先を作る入口自身とその bootstrap helper は作業ツリーから実行するため、これらの未stage破損まで隔離する保証はない。
-隔離先で生成器の回復処理が失敗した場合も一時データは破棄され、元の作業ツリーに既存の回復データがあればそのまま残る。
-`GIT_INDEX_FILE` を使う hook ではその index を凍結し、隔離先の子プロセスには元 repository の Git target 環境を渡さない。
-不足する生成物や手編集した生成物を検出したら、明示的に `make gen-plugin` で2ホップをまとめて再生成し、意図した生成元と生成物を一緒にstageする。
-ビルドは元の鮮度検査に通り、ビルド入力が index と一致するときだけ隔離先へコピーする。
-その条件を満たさない dist 依存ゲートは従来どおり skip を報告するため、skip は同一性の確認済みを意味しない。
+**配布スキルの新規追加時の横断照合**: `scripts/check-skill-wiring.mjs`（`make check-docs` と CI が実行）が、図に宣言された手書きの同梱 artifact の生成元と、`pipeline.pfdsl` の `gen_plugin` への配送経路の欠落を file:line で報告する。
+`gen_plugin` への到達は図に宣言された同梱の手書き artifact に、workflow 側の producer は `workflow.pfdsl` が整備対象として宣言する artifact にだけ要求する。
+command 正本は `ops_skill_general`・`retro_skill`・`ecosystem_skill` の location に含め、`maintain_distributed_prompt_assets` が整備する。
+manifest への所属だけでは図の参加者にならず、未宣言の配布資産に artifact 登録を要求しない。
+図への参加は pfd-ops の成果物の門番の基準で判断する。
 
-終端ゲートと release は `scripts/check-generation.mjs --gen-plugin <terminal|release>` で同じ隔離検査を行い、生成出力契約全体を比較する。
-終端ゲートは index、push・release は公開対象の HEAD を隔離入力に使う。
-push・release は生成出力のstage済み未commit差分も拒否し、stage済みの修復で不整合な HEAD を隠せないようにする。
-これらの入口は生成物の未stage差分も先に検出する。
-`make push` は `--gen-plugin push --samples` で repository assets・install を含む plugin 出力とサンプルを検査し、不整合なら手動の再生成・コミットを促して停止する。
-自動stage・自動コミットは行わない。
-配布する install payload は `scripts/lib/install-templates.mjs` の許可一覧から skill の `installFiles` 宣言を導出し、開発用ファイルを列挙し直さない。
+### 図の分担と終端の扱い（ADR-0035）
 
-**生成物 drift 検査はコミット分割を制約する**: 規則は `.pfdsl/bindings/pfd-ops.md`「このリポの作業規律」の「レビュー」と「PR と統合」にあるコミット粒度ゲートが一次情報。このリポで該当する検査は`gen-plugin`（inventoryが選ぶ手書き入力と`CLAUDE.md`・settings・hooksからClaude root、Codex root、repository Codex assetsを同時に導出する結合gate）と`gen-install`。
+判断を含まない生成・公開の変換（`make gen-skill` / `make gen-install` / `make gen-plugin` / `make gen-samples`、release request 以降の tag push・npm publish・vsix 生成・marketplace アップロード）は `pipeline.pfdsl` が持つ。
+`workflow.pfdsl` に残るのは release kind ごとの公開判断（`decide_cli_release` / `decide_libraries_release` / `decide_vscode_release`）までで、判断出力は3種の release request として `pipeline.pfdsl` へ渡す。
+生成コマンドの手続きと drift 検査の散文はこの companion が持つ。
 
-**出力抑制**: `make gen-samples` / `make gen-skill` はpnpm全パッケージbuild + 全サンプルcheckのwarningを毎回出力するため数百行に及ぶ。実行後は`git status --short docs/samples/ plugin/pfdsl/ plugin/pfdsl-codex/ AGENTS.md .agents/ .codex/`で変更ファイルのみ確認すれば足りる（ビルド自体の成否は非ゼロ終了コードで分かる）。
-
-**配布スキルの新規追加時の横断照合**: `scripts/check-skill-wiring.mjs`（`make check-docs` 経由で CI も実行）は、図に宣言された手書きの同梱 artifact の生成元と `pipeline.pfdsl` の `gen_plugin` への配送経路を検査し、欠落を file:line で報告する。producer の重複は native V001 が担い、既存の `make check-fmt` と `make check-links` でも拒否される。manifest への所属だけでは図の参加者になるとは限らず、未宣言の配布資産に artifact 登録を要求しない。図への参加は pfd-ops の成果物の門番の基準で判断する。
-
-検査対象は手書きリストでなく既存データから導く（列挙を持つとそれ自体が追随漏れの対象になる）。同梱されるかは `scripts/lib/gen-plugin.mjs` の `PLUGIN_MIRRORS`（組み立てと `distribution-review` の逆写像が既に読んでいる同梱マニフェスト）が答え、artifact の `location:` とエッジは `@pfdsl/core` の `analyze()` から取る。`pfdsl_skill` はマニフェストが「rendered, not mirrored」として除外するため特別扱いが要らない。
-
-**2つの要件は要求範囲が異なる（#944）**: `gen_plugin` への到達は図に宣言された同梱の手書き artifact に要求する。workflow 側の producer の存在は `workflow.pfdsl` が整備対象として宣言している artifact にのみ要求する。この図は配送 membership でなく整備責任を持つため、生成元がなければ整備契約が欠ける。command 正本は `ops_skill_general`・`retro_skill`・`ecosystem_skill` の location に含め、`maintain_distributed_prompt_assets` が整備する。生成済みcommand/command由来skillの配送は `pipeline.pfdsl` が持つ。両図が宣言する artifact は workflow 側の宣言を採り、finding は1件に畳む。
-
-照合先は ADR-0035 の描き直しで4箇所から2箇所に減った。旧 `publish_cli` 入力エッジは判断部分が3種の release 判断になり素材列挙を持たなくなり、`pipeline.pfdsl` の旧 `assemble_plugin` は `workflow.pfdsl` の旧 `gen_plugin` と同一物の二重モデル化だったため統合した。実際にこの二重化は `pfd_lens_agent` / `implementer_agent` が片方の図にしか無いという乖離を生んでいた。
-
-**判断軸による分担（ADR-0035）**: 判断を含まない生成・公開の変換は `pipeline.pfdsl` が持つ。`make gen-skill` / `make gen-install` / `make gen-plugin` / `make gen-samples` と、release request 以降の tag push・npm publish・vsix 生成・marketplace アップロードがそちらにある。`make gen-plugin` はClaude root、Codex root、repository Codex assetsを組み立て、結合drift gateがまとめて検査する。この図に残るのは「release kind ごとに公開するか・どの版で切るか」の判断（`decide_cli_release` / `decide_libraries_release` / `decide_vscode_release`）までであり、判断出力は3種の release request として pipeline.pfdsl へ渡す。生成コマンドの手続き・drift 検査の話はこの companion が引き続き一次情報として持つ（グラフで運べない散文のため）。
-
-**生成の一次ソースは `graph io` の終端に出る（ADR-0035 の副作用）**: `gen_skill` / `gen_plugin` / `push_cli_release_tag` / `push_libraries_release_tag` / `package_vscode_release` が消費する生成の一次ソースは、この図では消費者を持たない終端 artifact として報告される。消費側のエッジは `pipeline.pfdsl` に実在するが、`graph io` はファイル単位で走るため参照できない。該当する artifact をここに列挙しない — 一次情報は消費側のエッジであり、現在の集合は下記の機械振り分けが `.pfdsl/` を横断して毎回そこから取り直す。
-
-**これらに `todo` プレースホルダの消費者を立てない。** 立てると ADR-0035 が解消した二重モデル化（同一変換を2ファイルが別ノードIDで持つ状態）を作り直すことになる。`references/work-cycle.md`「成果物の門番」の後続側判定では「消費者は sibling の `pipeline.pfdsl` に在る」と記録して該当なしとする。
-
-**この振り分けは `gate-check.mjs` が機械的に行う（#671）**: 新規終端の報告は、`.pfdsl/` 内の他の `.pfdsl` を `graph edges --json` で読み、`>>` 入力エッジで消費されているものを別見出し「New terminal artifacts consumed in a sibling graph」へ分ける。ただし振り分けは PASS/FAIL でなく報告材料であり、手段か納品物かの分類は MANUAL のまま残る。sibling 見出しに出た artifact は、該当なしと記録する前に消費側のエッジを実際に確認する。
-
-**本来の見出しに残ったことは、それだけでは門番違反の確定ではない。** sibling が構文エラー等で `graph edges --json` に落ちた場合、その図の消費エッジは黙って読み飛ばされ、消費者は0件として扱われる（読めなかった側に倒すと本物の違反を沈黙させるため、見に行けと言う側に倒してある）。門番違反と言えるのは、sibling が読めたうえで消費者が無いときである。判定時は `.pfdsl/pipeline.pfdsl` を単体で `graph edges` に通し、パースが通ることを確かめてから結論する。
-
-合成を CLI でなく `gate-check.mjs` に置いたのは spec [[SPEC_file_local_id_scope]] が ID をファイルローカルに保ち、複数ファイルを跨いだ平坦化ビューの構成を禁じているためである。「同名 ID は同じ成果物」はこのリポの `.pfdsl/` のローカルな慣行であり、規範ではない。慣行が及ぶ範囲は `scripts/lib/gate-check.mjs` の `SIBLING_ID_NAMESPACE_DIRS` が持ち、`.pfdsl/` だけを列挙する — `docs/samples/` は互いに無関係なチュートリアル図が `spec` / `code` を使い回しており、同一ディレクトリという理由だけで合成すると本物の門番違反が sibling 見出しへ落ちる。`>>?` フィードバック消費も合成の対象に入れない — `graph io` の `terminals` は spec.md「終端成果物」の audit-terminal でフィードバック消費を無視するため、sibling 側だけフィードバックを数えると同じ artifact が消費者の置き場所次第で別分類になる。
+`workflow.pfdsl` の生成の一次ソースは、消費エッジが `pipeline.pfdsl` にあるため `graph io` では終端として報告される。
+これらに `todo` プレースホルダの消費者を立てない（ADR-0035 が解消した二重モデル化を作り直すため）。
+`gate-check.mjs` はこれらを「New terminal artifacts consumed in a sibling graph」に分けて報告する。
+sibling が構文エラー等で読めないとその消費エッジは数えられず、本来の見出しに残る。
+本来の見出しに残った artifact を門番違反と結論する前に、`.pfdsl/pipeline.pfdsl` を単体で `graph edges` に通してパースが通ることを確かめる。
 
 ## 採用先への移行案内
 
 ### ADR-0048 の後続を段階的に公開する
 
-#1522 の方針に従い、ADR-0048 の後続を1回の公開へ束ねることは要求しない。
+ADR-0048 の後続を1回の公開へ束ねることは要求しない。
 配布する `pfd-ops/references/architecture.md` の「責務境界の移行中の適用関係」が、0段目と移設前の手順の適用関係を説明する。
 既存手順は対応する変更が公開版へ入るまで有効であり、この注記は配布レビューの免除や公開済みの証拠ではない。
 CLI の修正を先に公開する場合も既存の release runner を使い、その版に含む配布物のレビューと以下の移行案内手続きを通す。
@@ -334,8 +322,7 @@ CLI だけを別経路で公開したり、marketplace の参照先だけを変�
 `maintain_adopter_guidance` が、更新前後の公開版で必要な移行だけを選ぶ正本 `migration_guide` を保守する。
 配布物にはガイドへの安定した参照だけを持たせ、旧機構の判定・回復処理や版別手順を蓄積しない。
 
-ガイドの保守は公開準備で1回まとめて行う。
-変更 PR ごとの記載義務は置かない — 変更の実装者に「採用先への影響を自分で気づいて書く」ことを課す形は、気づかなかった変更がそのまま漏れる。
+ガイドの保守は公開準備で1回まとめて行い、変更 PR ごとの記載義務は置かない（実装者の気づきに頼ると、気づかなかった変更が漏れるため）。
 公開準備の担当が、対象区間の全コミットを1件ずつ影響ありか無しかに振り分け、人が確認する。
 
 公開担当は `decide_cli_release`・`decide_libraries_release`・`decide_vscode_release` の判断前に、次を行う。
@@ -347,23 +334,15 @@ CLI だけを別経路で公開したり、marketplace の参照先だけを変�
    ```
 
    `--to` を省くと `HEAD` までを列挙する。
-   このスクリプトは、マージコミットを除いた `<hash> <subject>` を、`DISTRIBUTION_ROOTS`・`packages/`・`docs/spec/` のいずれかに触れたものだけ出力する。
-   対象パスは `scripts/lib/migration-candidates.mjs` が `DISTRIBUTION_ROOTS` から組み立てるので、ルートを変えても手作業での同期は要らない。
-   配布物の一次情報は `scripts/lib/distribution-roots.mjs` の `DISTRIBUTION_ROOTS`（配布 bundle のルート。生成器を import しない共有定義）と、`scripts/lib/distribution-sources.mjs` の `GENERATED_DISTRIBUTION_SOURCES`（生成物と生成元の対応）である。
-   手書きの生成元は、pre-commit と CI の同一性検査により生成物と同じ変更で更新される。
-   そのため生成物のルートを指定すれば、スキル・コマンド・agent・hook・scaffold・`install/` の生成元の一覧をここへ複製せずに拾える。
-   生成器だけを変えて出力だけが変わったコミットも、生成物のルートで拾える。
-   `packages/` と `docs/spec/` は CLI と仕様の変更を拾うために加える。
+   対象パスは `scripts/lib/migration-candidates.mjs` が配布物のルートと `packages/`・`docs/spec/` から組み立てるので、ここで生成元を列挙し直さない。
 2. 列挙した各コミットを、採用先の作業を要するもの（ファイル・呼出し・運用設定・診断の扱いの変更）と、要さないものに分ける。分類の手段は問わないが、分類そのものを人が確認する。同じ区間の後のコミットで取り消された・上書きされた変更は、コミット単体でなく区間全体の差分で要否を判断する。
 3. 要するものごとに、旧挙動、該当条件、必要操作、検証方法、根拠 issue/commit をガイドの項目に書く。
 4. 未公開項目を実際の公開先の版へ対応付け、CLI/plugin・ライブラリ・拡張と仕様の版を混同しない。複数版を飛ばす更新でも対象区間の項目を順に選べること、旧節とリンクを保持することを確認する。未公開の時点の状態に依存する記述（公開先の版が未定であること、npm の `latest` の版、未公開の変更を取得する方法等）は、公開時点の事実へ書き換える。
 5. 要するコミットが無い公開では、対象区間と、全コミットを分類して影響なしと確認したことを公開準備の既存記録へ残す。
 
 これは公開判断の必須確認である。
-release runner の `migration-guide` ゲートが CLI/plugin の公開で確かめるのは、`docs/migration-guide.md` に、CLI/plugin を名指すレベル2の見出しのうち `Unreleased` で始まるもの（大文字小文字は区別しない）が残っていないことだけで、列挙したコミットが漏れなく分類されたかは判定しない。
-見出しは、手順 4 で実際の公開先の版へ書き換えると解消する。
-ライブラリと拡張の公開は、この見出しが残っていても止めない。
-`make release-status` は同じ見出しが残っていることを表示するが、失敗にはしない。
+release runner の `migration-guide` ゲートは、CLI/plugin の公開で `docs/migration-guide.md` に CLI/plugin を名指す `Unreleased` の見出しが残っていないことだけを確かめ、コミットの分類漏れは判定しない。
+見出しは手順 4 で公開先の版へ書き換えると解消する。
 リリースノートを作る場合は該当節へリンクする。
 
 最終差分レビューでは、ガイドの対象区間、正本のリンク、必要な知見を保存したまま旧経路を終了できることを確認する。
@@ -371,35 +350,29 @@ release runner の `migration-guide` ゲートが CLI/plugin の公開で確か�
 
 ## 配布プロンプトのレビューと承認記録（`review_distribution`）
 
-`make release` は `docs/distribution-review/reviewed.json` の commit と HEAD の間に配布 `.md` の差分があると pre-tag checks で止まる。
-逃げ道は用意していない。
-公開は稀で、かつ利用側が実際にその散文を渡される唯一の瞬間なので、その希少性自体を起動条件に使っている（ADR-0029 が起動条件ゼロで休眠した反省）。
+`make release` は `docs/distribution-review/reviewed.json` の commit と HEAD の間に配布 `.md` の差分があると止まり、回避手段は無い。
+公開は利用側がその散文を実際に渡される唯一の機会なので、これを起動条件にしている（ADR-0029）。
 
 **hash を進めるのは差分モードだけである。**
-全文モードは実行記録と修正だけを残す。
-全体を見る分ひとつの変更に対する解像度が差分モードに劣るため、これで承認済みとすると差分観点の穴を見逃したまま記録が進む。
-全文モードで直したものは未レビュー差分として残り、次の差分モードが必ず拾う。
+全文モードは実行記録と修正だけを残し、そこで直したものは未レビュー差分として次の差分モードが拾う。
 
-**記録コミットで配布プロンプトを触らないこと。**
-触ると記録が指す内容と HEAD の内容がその場でずれ、自分で自分を無効化する。
-修正は先にコミットし、`reviewed.json` の更新は別コミットにする。
+**記録コミットで配布プロンプトを触らない。**
+触ると記録が指す内容と HEAD がずれるので、修正を先にコミットし、`reviewed.json` の更新は別コミットにする。
 
 **`distribution_review_skill` は終端 artifact として報告される。**
-`maintain_repo_local_capabilities` が生産し、`review_distribution` へは `>>?` でしか入らないため、primary の消費エッジを持たない。
-能力成果物が世代をまたいで還流する形（ADR-0011）の帰結であって欠陥ではない。
-`pfdsl_skill` と違い消費者は sibling の `pipeline.pfdsl` に**無い** — このスキルは配布されないので `gen_plugin` の入力にならない。
-`references/work-cycle.md`「成果物の門番」の後続側判定では、手段（能力成果物）であり後続門番を要さないものとして扱う。
+`review_distribution` へは `>>?` でしか入らない能力成果物（ADR-0011）であり、欠陥ではない。
+このスキルは配布しないので、sibling の `pipeline.pfdsl` にも消費者は無い。
+`references/work-cycle.md`「成果物の門番」の後続側判定では、手段であり後続門番を要さないものとして扱う。
 
 **この手順は配布しない。**
-`.claude/skills/distribution-review/` は repo-local であり、上の「配布スキルの新規追加時の横断照合」の対象外である（`pipeline.pfdsl` の `gen_plugin` 入力エッジに足さない）。
-利用側リポには配布という行為自体が無く、この手順の実施先が存在しない。
-`spec_stress_skill` / `vscode_ext_debug_skill` と同じ扱いで、各 artifact の producer 関係にだけ現れる。
+`.claude/skills/distribution-review/` は repo-local であり、「配布スキルの新規追加時の横断照合」の対象外である（`pipeline.pfdsl` の `gen_plugin` 入力エッジに足さない）。
+`spec_stress_skill` / `vscode_ext_debug_skill` と同じく、各 artifact の producer 関係にだけ現れる。
 
 ## 新 frontmatter フィールド追加時の sample 追加
 
-**新 frontmatter フィールドを追加した場合**: 対応する feature sample（`docs/samples/`）を同一 PR で追加する（生成物 `.dot` / README / `references/` の再生成・ドリフト検査は pre-commit と CI が強制する）。加えて `packages/core/src/__fixtures__/pipeline-scale.pfdsl` にもそのフィールドを追記する（fixture がスナップショットの入力であり、feature sample とは別に網羅性を担う）。
-
-「フィールドが仕様にあるがサンプルに示されていない」状態を防ぐ設計ルール。
+新 frontmatter フィールドを追加したら、対応する feature sample（`docs/samples/`）を同一 PR で追加する。
+加えて `packages/core/src/__fixtures__/pipeline-scale.pfdsl` にもそのフィールドを追記する（スナップショットの入力として、feature sample とは別に網羅性を担う）。
+フィールドが仕様にあるのにサンプルに示されていない状態を防ぐための規則である。
 
 ## VS Code 拡張の UI 動作確認
 
@@ -407,34 +380,32 @@ GUI領域の受入時機は roadmap.md「GUI領域の実装・実機受入・公
 共通受入Issueの適用範囲では、以下の実機確認待ちより同節の手順を優先する。
 通常の型検査・自動test・CIは維持する。
 
-**vscode-extension を変更した場合**: `pnpm --filter @pfdsl/vscode-extension typecheck` を実行してエラーがないことを確認してからコミットする。`noUncheckedIndexedAccess` / `exactOptionalPropertyTypes` の strict 設定により、他パッケージの型変更が vscode-extension 側でエラーを起こす場合がある。vscode-extension の挙動変更全体を実動作確認の対象とする。クリック・ホバー等の UI 挙動変更（DocumentLinkProvider・HoverProvider 等）や preview/export の描画内容変更（statusStyles・tag・group 解決ロジック等）はその例である。挙動変更を含む場合は `/vscode-ext-debug` スキルで PR 作成前にビルド後の実動作を確認し、ユーザーの確認結果を受け取るまで完了とみなさない。
+vscode-extension を変更したら、`pnpm --filter @pfdsl/vscode-extension typecheck` が通ることを確かめてからコミットする（strict 設定のため、他パッケージの型変更がここで壊れることがある）。
+vscode-extension の挙動変更（クリック・ホバー等の UI 挙動、preview/export の描画内容）は全体を実動作確認の対象とする。
+挙動変更を含む場合は `/vscode-ext-debug` スキルで PR 作成前にビルド後の実動作を確認し、ユーザーの確認結果を受け取るまで完了とみなさない。
 
 ## subagent の worktree 隔離の安全確認
 
 一般形は `.pfdsl/bindings/pfd-ops.md`「このリポの作業規律」の「実装を委譲し外向き操作の担当を定める」が一次情報。
 このリポの `issue-worker` は呼び出し元が割り当てた worktree で起動し、起動先の root・branch と割当を確認する。
 手順の正本は `.claude/agents/issue-worker.md` であり、agent 自身が手動で作成した worktree を所有扱いに変えない。
-乗っ取りが実際に起きたのは issue #439 の issue-worker 試走で、呼び出し元ブランチは無傷で復旧できたが、一歩間違えば作業中のコミット履歴を破壊しかねなかった。
 
 ## workflow.pfdsl に登録する agent の範囲
 
 一般形（登録するのは図の変換の参加者だけで、参加者性の代理を基準に据えない）は pfd-ops の `references/work-cycle.md`「成果物の門番」が一次情報。
 判定はその一般形どおり2節で行う — その agent を要求している図のプロセスを名指しできるか、または生産・消費している図の成果物を名指しできるか。
-下の PreToolUse ガードの節が前者しか書いていないのは、そこで扱う機構がいずれも前者で決着したためで、判定を1節に狭める規定ではない。
-`PLUGIN_AGENT_FILES`（plugin 同梱物）への所属は出発点として使ってよいが、基準ではない。
-同梱は参加者性の代理であり、基準として閉じると参加者でありながら同梱されていない agent が機械的に落ちる。
+plugin 同梱物（`scripts/lib/harness-inventory.mjs` の `DISTRIBUTED_AGENTS`）への所属は出発点として使ってよいが、基準ではない。
+同梱を基準にすると、参加者でありながら同梱されていない agent が落ちる。
 
-登録済みの一覧とそれぞれの要求元は `workflow.pfdsl` の artifact 定義と各 artifact の producer 関係が一次情報。`node packages/cli/dist/cli.js graph neighbors .pfdsl/workflow.pfdsl <agent artifact ID>` で対象 agent artifact の producer を引き、artifact 定義を参照する。
+登録済みの一覧と要求元は `workflow.pfdsl` の artifact 定義と producer 関係が一次情報であり、`node packages/cli/dist/cli.js graph neighbors .pfdsl/workflow.pfdsl <agent artifact ID>` で引く。
 
-repo scope の agent（`ci-triage` 等、このリポの開発都合の道具）はいずれも、要求している図のプロセスも、生産・消費している図の成果物も名指しできない。
-この結果が現状 `PLUGIN_AGENT_FILES` の内外と一致しているのは観測であって、判定規則ではない。
+repo scope の agent（`ci-triage` 等、このリポの開発都合の道具）は、どちらの節でも名指しできないので登録しない。
+これが同梱の内外と一致しているのは観測であって、判定規則ではない。
 
 ## agent を追加するサイクルの動作確認
 
 原則（起動できるかは確かめるまで分からないので送る前に1回呼ぶ・引き渡す検証手順は壊れたことの確認を含む）は `.pfdsl/bindings/pfd-ops.md`「このリポの作業規律」の「worktree 上の変更を検証する」が一次情報。
-このリポでの実測は #754 — `Agent` tool が `Agent type 'local-check-triage' not found` を返し、引き渡した `git stash push -- <file>` は当該変更のコミット後に空振りして検査が緑を返した。
-前者は「同一セッションからは起動できない」の実例として記録されていたが、harness のドキュメントは定義の追加を検出して再起動なしに使えると述べており、再起動が要るのはディレクトリごと新設した場合等に限られる。
-#754 が当たったのはその例外側だったとみられる — 1事例から一般則を立てた形なので、同種の記録は「この回はこうだった」までに留める。
+agent 定義の追加は通常再起動なしに使えるが、ディレクトリごと新設した場合等は同じセッションから起動できないことがある。
 
 ## 委譲先の外向き操作の担当
 
@@ -452,16 +423,13 @@ subagent の push を拒否する repo hook や permission deny は置かない�
 
 ## hook の artifact 登録基準（#854）
 
-一般形は上の「workflow.pfdsl に登録する agent の範囲」と同じく、pfd-ops の `references/work-cycle.md`「成果物の門番」が一次情報。
-このリポでの適用対象は `.claude/settings.json` に配線された hook 全般（PreToolUse ガードと PostToolUse advisory の双方）で、登録先は対象 artifact の分類と producer 関係を記録する `workflow.pfdsl`。
-登録しない側に当たるのは `closes-create-guard` / `roadmap-publish-guard` 等で、いずれも個別事故への対処であって図のプロセスの出力ではない。
+一般形は上の「workflow.pfdsl に登録する agent の範囲」と同じく、pfd-ops の `references/work-cycle.md`「成果物の門番」が一次情報であり、同じ2節で判定する。
+対象は `.claude/settings.json` に配線された hook 全般（PreToolUse ガードと PostToolUse advisory の双方）で、登録先は `workflow.pfdsl` である。
+登録済みの一覧と要求元は `node packages/cli/dist/cli.js graph neighbors .pfdsl/workflow.pfdsl <hook artifact ID>` で producer を引いて確かめる。
 
-artifact 登録済みの一覧とそれぞれの要求元は `workflow.pfdsl` の artifact 定義と各 artifact の producer 関係が一次情報。`node packages/cli/dist/cli.js graph neighbors .pfdsl/workflow.pfdsl <hook artifact ID>` で対象 hook artifact の producer を引き、artifact 定義を参照する。
-PostToolUse advisory であっても、要求元の手順を名指しできれば登録側になる。advisory か guard かは判定軸ではなく、要求元の手順を名指しできるかどうかで判定する。
-**issue 番号に紐づくことは非参加者の判定根拠にならない** — 既存の登録 artifact にも issue 由来の機構がある。区別は出自の issue でなく、運用手順がその機構を要求しているか（＝図のプロセスの出力として生まれるか）で付ける。
-
-判定に迷う新規 hook は、その hook を要求している図のプロセスを名指しできるかで振り分ける。
-binding・companion・guard の分類に当たることは根拠にならない — 同じ分類には登録しない側も含まれうる。要求している図のプロセスを名指しできることが根拠になる。
+advisory か guard か、binding・companion・guard のどの分類か、issue 番号に紐づくかは判定根拠にならない。
+運用手順がその機構を要求しているか（図のプロセスの出力として生まれるか）で判定する。
+`closes-create-guard` / `roadmap-publish-guard` 等の個別事故への対処は登録しない側に当たる。
 
 ## flow:exempt issue の roadmap 追加除外
 
@@ -474,17 +442,19 @@ commit・PR と結び付けた更新時点は binding「PR で統合する成果
 
 ## workflow.pfdsl に status を書かない
 
-汎用ルール（flow 種別の artifact に `status:` を書かない。同一 id が複数の図に現れる場合も一次情報は roadmap 側に一元化する）は `docs/quality-guide.md`「進捗 status は roadmap にだけ書く」が一次情報。かつて `article` が両図に現れ、workflow 側にも status を書いたため #763 の食い違いが起きた。現在の `article` は workflow にだけあり、進捗と公開先は依存グラフの対象外である issue #12 で確認する。
+汎用ルールは `docs/quality-guide.md`「進捗 status は roadmap にだけ書く」が一次情報で、`check` の W007 と `meta set` が強制する。
+`article` は workflow にだけあり、その進捗と公開先は issue #12 で確認する。
 
 ## release milestone artifact の作成規約
 
-roadmap の CLI release milestone（`cli_release_<slug>` 等）はバージョン番号の事前予約ではない。掲載要否は pfd-ops の `references/work-cycle.md`「着手可能性と受け入れ」の基準に従い、成果物の終端性は同「成果物の門番」で確認する。バージョン番号は roadmap 本体に書かず、done 後の label/criteria に事実として付記するのみ — 番号を先に書いて後から実態と合わせる運用（#278 導入前の運用）は廃止した。
-
-複数の実装 issue を1つの PR/リリースに束ねる場合も、milestone ノードは束ねた内容を表す1つの slug で作成すればよい。「中間バージョンをスキップ/統合するか」という判断自体が発生しない — バージョン番号を roadmap に書かないため、スキップ対象になるバージョン番号付きノードが最初から存在しない。
+roadmap の CLI release milestone（`cli_release_<slug>` 等）はバージョン番号の事前予約ではない。
+掲載要否は pfd-ops の `references/work-cycle.md`「着手可能性と受け入れ」の基準に従い、成果物の終端性は同「成果物の門番」で確認する。
+バージョン番号は roadmap 本体に書かず、done 後の label/criteria に事実として付記するだけにする。
+複数の実装 issue を1つの PR/リリースに束ねる場合も、束ねた内容を表す1つの slug で milestone ノードを作る。
 
 公開工程は process の `tags:` に公開種別を付けて示す。CLI と plugin は `release_cli`、VS Code 拡張は `release_extension`、standalone は `release_standalone` を使う。工程 ID の名前は選別条件にしない。
 `make release COMMIT=<SHA>`はroadmap上のreadyな工程と`meta list --tag release_cli`の結果を照合し、その工程の出力を公開候補として表示する。statusは変更しない。
-公開工程を追加する Edit/Write、または既存工程に公開種別タグを追加・変更する Edit/Write では、確認 hook が `make release-status` で公開済みの状態を確認するよう案内する。process 以外のタグや、既存工程への入力追加・整形だけでは案内しない。
+公開工程を追加・変更すると確認 hook が `make release-status` での確認を案内する。
 `make release-status` は standalone の公開状態を取得しないため、standalone では対応する作業項目に記録された公開先で配布物と公開版を別途確認する。
 公開後のroadmap同期は`map_deps`が担い、release担当が`published_cli`と`plugin_marketplace_entry`を還流入力として、公開された固定npm版と該当milestoneが要求するplugin配布を確認する。
 確認済みartifactだけを通常PRでdoneへ同期し、未確認の候補は未完了のまま残す。
@@ -496,39 +466,41 @@ marketplaceのpin反映・取得確認とroadmap同期の順序、中断時の�
 
 ## コアライブラリ型を拡張する場合の設計判断
 
-vscode-extension 等で新しいノード種別をホバー対応する場合、「`NodeKind`（コア公開型）に追加する」vs「provider 内で独自チェックする」の選択が生じる。判断基準: `analyze()` の `nodeKinds` マップに新種別が自然に乗る（frontmatter でスコープが確定する）なら型に追加する。provider ローカルの一時的な判定なら独自チェックにとどめる。コアへの変更は全パッケージの再ビルドと `Record<NodeKind, ...>` の exhaustive check 修正が必要になるため、影響範囲を確認してから選択する。
+vscode-extension 等で新しいノード種別をホバー対応するとき、`NodeKind`（コア公開型）に追加するか provider 内で独自チェックするかを選ぶ。
+`analyze()` の `nodeKinds` マップに新種別が自然に乗る（frontmatter でスコープが確定する）なら型に追加し、provider ローカルの一時的な判定なら独自チェックにとどめる。
+コアへの変更は全パッケージの再ビルドと `Record<NodeKind, ...>` の exhaustive check 修正を伴うので、影響範囲を確認してから選ぶ。
 
 ## 終端ゲートの根拠
 
 ### 検査対象と報告版の対応
 
-追跡下の `.pfdsl` の分類は `scripts/lib/pfdsl-check-inventory.mjs` が正本であり、Makefile の graph・strict・fmt・render・location 検査が同じ分類を使う（#1185）。
-`git ls-files -z` で分類宣言から独立に列挙し、未分類・曖昧な割当・生成元の欠落を失敗にする。
-scaffold 正本は `scripts/harness-template/` で検証し、4つの生成先は正本の検証と `check-gen-plugin.yml` の再生成・drift 検査へ委譲する。
-core fixture の parse・normalize・validateGraph は package test が持ち、CLI の exit と multi-file の repo-wide 検証済みとは扱わない。
+追跡下の `.pfdsl` の分類は `scripts/lib/pfdsl-check-inventory.mjs` が正本であり、Makefile の各検査が同じ分類を使う。
 新しい root を追加する場合は、必要な検査軸と検査責任を分類へ同時に追加する。
-root の全域分類は、読み込まれた子の診断範囲を保証しない。
 
-終端報告は冒頭の `Report revision` が示す head・base tip・merge-base と測定時刻を対象とする（#1190）。
-知識成果物のサイズは merge-base→head の blob 差、変更・削除一覧はその PR 差分、location 突合は head の PFD blob、cycle window は固定した base/head の履歴から測る。
-head の表示と未 commit の作業ファイルを混ぜない。
-新規ファイルの比較元不在と blob 読取不能、削除なしと削除列挙失敗、完全なモデル分類と読み取れたモデルだけの分類を区別する。
-fetch 失敗時の既存 base は鮮度未確認として全報告の冒頭にも示す。
+終端報告は冒頭の `Report revision` が示す head・base tip・merge-base と測定時刻を対象とする。
 報告材料の欠落は表示し、人間向け材料を新しい合否判定にはしない。
-
 作業者と PR 本文作成者は、報告を利用する直前に記載された対象版と最終差分を対応させる。
 reviewer へ渡した後に commit を追加した場合は、新しい head で再測定して報告を置き換える。
 base が進んだ場合は cycle window を再測定し、merge-base も変わればサイズと変更・削除の突合も再測定する。
 rebase 後の cycle window は、外部に書いた issue・PR 本文が新しい規約と整合するかを再読する材料であり、サイクル開始から最初の commit までの時間帯を完全に復元する証拠ではない。
-同じ head・merge-base・モデル blob と検査実装を使い、前回の取得が完全だった材料は再利用できる。
+前回の取得が完全だった材料は、同じ head・merge-base・モデル blob と検査実装なら再利用できる。
 cycle window の再利用には base tip と開始 commit の同一性も必要で、鮮度未確認・部分測定・測定不能の結果を後から完全な報告として再利用しない。
 
 ### 機械検査と人間確認
 
 汎用ゲート項目（status 更新 / check 通過 / 論理単位コミット / PR 集約）に加え、このリポでは issue 固有項目を合成する。issue 固有項目は `roadmap.md` を参照。
 
-- **終端ゲートの機械項目と報告材料（pfd-ops 手順3・#462）**: `GH_HOST=github.com node scripts/gate-check.mjs [--base main] [--artifact <key> [--in-progress] | --no-artifact] [--issue <n> ...]` — 内部で `git fetch origin` を試みたうえで `origin/<base>...HEAD` を基準に差分を取る（fetch 失敗時も既存 remote-tracking ref で続行し、ref 自体が無ければ明示エラーで終了する）。**項目名・PASS/FAIL/SKIP の判定・SKIP 条件はここに列挙しない** — スクリプトの出力が自己記述的であり、実行すれば全項目が detail 付きで印字される（#560。列挙をここに置くとスクリプト変更のたび手で追随することになり、追随を保証する機構が無い）。`--artifact <key>` を渡すと status 更新・wip 経由の両方をその artifact に厳密スコープする（省略時はどちらも粗いフォールバック判定になる旨を detail に明示）。出力 artifact を持たないサイクル（`flow:exempt` の bookkeeping 等）は `--no-artifact` で宣言する — `roadmap.pfdsl` を status 以外の理由で触ると、宣言なしでは構造的に FAIL する（#564）。表のほかに報告材料が印字される。**その種類・件数・内容もここに列挙しない** — 同じ理由で、出力が節見出しごと自己記述する（#839）。機械結果に含まれない判断は `scripts/harness-template/skills/pfd-ops/references/work-cycle.md` の「3. 反映 — 終端ゲート」を直接確認する。スクリプトは本文を解析・再印字せず、PR 作成前の同節と、PR 作成後の `.pfdsl/bindings/pfd-ops.md`「PR と統合」内の「PR 作成前後の完了確認」にある `PR 作成後` 項目への固定案内だけを表示する
+終端ゲートの機械項目と報告材料は次で得る（pfd-ops 手順3）。
 
-- **対象 issue は全て明示する**: 終端の `--issue <n>` は繰り返し指定でき、各 issue の通常読取と、既存の人間確認案内への対象提示に使う。記録固有の PASS/FAIL や確認済み状態は出さない。省略時は対象を推測せず、人間確認を終えたとも扱わない。`cycle-status.mjs` は利用者が選び明示した各 issue を着手前確認の対象とし、その全件を含む `gateCheckCommand` を出す。記録の存在・正本・承認根拠への参照と対応は binding「レビュー」と「PR と統合」で人間が確認する。変更された知識成果物のバイト・行差分は従来どおり報告材料として印字する。
+```sh
+GH_HOST=github.com node scripts/gate-check.mjs [--base main] [--artifact <key> [--in-progress] | --no-artifact] [--issue <n> ...]
+```
+
+- 項目・判定・報告材料はスクリプトの出力が自己記述するので、ここに列挙しない。
+- `--artifact <key>` を渡すと status 更新・wip 経由の判定をその artifact に限定する。省略時は粗い判定になる。
+- 出力 artifact を持たないサイクル（`flow:exempt` の bookkeeping 等）は `--no-artifact` で宣言する。宣言せずに `roadmap.pfdsl` を status 以外の理由で触ると FAIL する。
+- 対象 issue は `--issue <n>` で全て明示する。省略時は対象を推測せず、人間確認を終えたとも扱わない。`cycle-status.mjs` は利用者が明示した全 issue を含む `gateCheckCommand` を出す。
+- 記録の存在・正本・承認根拠への参照と対応は binding「レビュー」と「PR と統合」で人間が確認する。
+- 機械結果に含まれない判断は `scripts/harness-template/skills/pfd-ops/references/work-cycle.md` の「3. 反映 — 終端ゲート」を直接確認する。
 
 選択記録の記録先と再承認は `roadmap.md`「終端ゲート追加項目（issue 固有）」に従う。
