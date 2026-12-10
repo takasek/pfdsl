@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
 	cpSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -53,7 +54,11 @@ describe("generator recovery diagnostics", () => {
 					join(repo, "packages/core/node_modules"),
 					join(root, "packages/core/node_modules"),
 				);
-				if (!existsSync(join(root, ".claude/skills/pfdsl")))
+				if (
+					!lstatSync(join(root, ".claude/skills/pfdsl"), {
+						throwIfNoEntry: false,
+					})
+				)
 					symlinkSync(
 						"../../generated/skills/pfdsl",
 						join(root, ".claude/skills/pfdsl"),
