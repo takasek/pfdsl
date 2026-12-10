@@ -42,19 +42,17 @@ vi.mock("node:child_process", () => ({ spawnSync: host.spawnSync }));
 import { clearAnalyzeCache } from "./analyze.js";
 import { registerDiff } from "./diff.js";
 
-function source(status: string, label: string): string {
-	return `---
+const baseSource = `---
 artifact:
   spec:
-    status: ${status}
+    status: todo
     criteria: Reviewed
 process:
   build:
-    label: ${label}
+    label: Build
 ---
 req >> build -> spec
 `;
-}
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -67,29 +65,44 @@ describe("registered diff command", () => {
 	it.each([
 		"file",
 		"git",
-	])("reports metadata-only changes when comparing with %s", async (mode) => {
+	])("reports edits from the chosen %s to the current document", async (mode) => {
 		const directory = mkdtempSync(join(tmpdir(), "pfdsl-diff-command-"));
 		try {
 			const comparisonPath = join(directory, "comparison.pfdsl");
-			const before = source("todo", "Build");
-			writeFileSync(comparisonPath, before);
+			const before = `${baseSource}legacy >> build\n`;
 			host.window.showQuickPick.mockResolvedValue({ id: mode });
-			host.window.showOpenDialog.mockResolvedValue([
-				{ fsPath: comparisonPath },
-			]);
-			host.window.showInputBox.mockResolvedValue("HEAD~1");
-			host.spawnSync.mockReturnValue({ status: 0, stdout: before });
+			if (mode === "file") {
+				writeFileSync(comparisonPath, before);
+				host.window.showOpenDialog.mockResolvedValue([
+					{ fsPath: comparisonPath },
+				]);
+			} else {
+				host.window.showInputBox.mockResolvedValue("HEAD~1");
+				host.spawnSync.mockReturnValue({ status: 0, stdout: before });
+			}
 			const postDiff = vi.fn<[DiffReport | null], void>();
 			registerDiff(
 				{ subscriptions: [] } as unknown as vscode.ExtensionContext,
 				postDiff,
 			);
 
-			for (const [text, changedNodes] of [
-				[source("done", "Publish"), ["build", "spec"]],
-				[before, []],
-			] as const) {
-				clearAnalyzeCache();
+			const comparisons = [
+				[
+					before.replace("todo", "done").replace("Build", "Publish"),
+					{ changedNodes: ["build", "spec"] },
+				],
+				[
+					before.replace("legacy >> build", "fresh >> build"),
+					{
+						addedNodes: ["fresh"],
+						removedNodes: ["legacy"],
+						addedEdges: ["fresh -> build"],
+						removedEdges: ["legacy -> build"],
+					},
+				],
+				[before, {}],
+			] as const;
+			for (const [version, [text, changes]] of comparisons.entries()) {
 				host.window.activeTextEditor = {
 					document: {
 						uri: {
@@ -97,19 +110,21 @@ describe("registered diff command", () => {
 							toString: () => "file:///repo/main.pfdsl",
 						},
 						languageId: "pfdsl",
-						version: 1,
+						version: version + 1,
 						getText: () => text,
 					},
 				} as vscode.TextEditor;
 				await host.commands.get("pfdsl.diff")!();
+				expect(postDiff).toHaveBeenCalledTimes(version + 1);
 				expect(postDiff).toHaveBeenLastCalledWith({
 					addedNodes: [],
 					removedNodes: [],
-					changedNodes,
+					changedNodes: [],
 					addedEdges: [],
 					removedEdges: [],
 					addedFeedback: [],
 					removedFeedback: [],
+					...changes,
 				});
 			}
 			expect(host.api.commands.executeCommand).toHaveBeenCalledWith(
@@ -122,6 +137,8 @@ describe("registered diff command", () => {
 					["show", "HEAD~1:main.pfdsl"],
 					{ cwd: "/repo", encoding: "utf-8" },
 				);
+			} else {
+				expect(host.spawnSync).not.toHaveBeenCalled();
 			}
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
@@ -149,12 +166,14 @@ describe("registered diff command", () => {
 				},
 				languageId: "pfdsl",
 				version: 1,
-				getText: () => source("todo", "Build"),
+				getText: () => baseSource,
 			},
 		} as vscode.TextEditor;
 		await host.commands.get("pfdsl.diff")!();
 		expect(host.window.showErrorMessage).toHaveBeenCalledWith(
-			"PFDSL: Parse error in comparison target at line 5, column 18: Invalid YAML in front matter: Nested mappings are not allowed in compact mappings",
+			expect.stringMatching(
+				/comparison target at line 5, column 18\b.*Invalid YAML in front matter:\s+\S/,
+			),
 		);
 		expect(postDiff).not.toHaveBeenCalled();
 	});

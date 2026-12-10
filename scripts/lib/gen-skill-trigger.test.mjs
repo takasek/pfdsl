@@ -6,23 +6,13 @@ import { collectModuleClosure } from "./check-script-imports.mjs";
 import { GEN_SKILL_TRIGGER } from "./gen-skill-trigger.mjs";
 
 describe("GEN_SKILL_TRIGGER", () => {
-	it("matches a docs/ path", () => {
-		assert.equal(GEN_SKILL_TRIGGER.test("docs/foo.md"), true);
-	});
-
-	it("matches a scripts/skill-template/ path", () => {
-		assert.equal(GEN_SKILL_TRIGGER.test("scripts/skill-template/x"), true);
-	});
-
-	it("matches scripts/gen-skill.mjs", () => {
-		assert.equal(GEN_SKILL_TRIGGER.test("scripts/gen-skill.mjs"), true);
-	});
-
-	it("matches scripts/lib/gen-skill-refs.mjs", () => {
-		assert.equal(
-			GEN_SKILL_TRIGGER.test("scripts/lib/gen-skill-refs.mjs"),
-			true,
-		);
+	it("matches the skill's document and template inputs", () => {
+		for (const file of [
+			"docs/quality-guide.md",
+			"scripts/skill-template/SKILL.md",
+		]) {
+			assert.ok(GEN_SKILL_TRIGGER.test(file), file);
+		}
 	});
 
 	it("covers every module gen-skill.mjs imports", () => {

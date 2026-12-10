@@ -1,30 +1,17 @@
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { collectModuleClosure } from "./check-script-imports.mjs";
 import { GEN_INSTALL_TRIGGER } from "./gen-install-trigger.mjs";
 import { GEN_PLUGIN_TRIGGER } from "./gen-plugin-trigger.mjs";
-import { DISTRIBUTED_AGENTS } from "./harness-inventory.mjs";
 
 describe("GEN_PLUGIN_TRIGGER", () => {
-	it("matches everything GEN_SKILL_TRIGGER matches (docs/ path)", () => {
-		assert.equal(GEN_PLUGIN_TRIGGER.test("docs/foo.md"), true);
-	});
-
-	it("matches scripts/gen-plugin.mjs", () => {
-		assert.equal(GEN_PLUGIN_TRIGGER.test("scripts/gen-plugin.mjs"), true);
-	});
-
-	it("matches scripts/lib/gen-plugin.mjs", () => {
-		assert.equal(GEN_PLUGIN_TRIGGER.test("scripts/lib/gen-plugin.mjs"), true);
-	});
-
-	it("matches scripts/gen-plugin-dist-independent.mjs", () => {
-		assert.equal(
-			GEN_PLUGIN_TRIGGER.test("scripts/gen-plugin-dist-independent.mjs"),
-			true,
-		);
+	it("matches the generated skill documentation and full assembly entry point", () => {
+		for (const file of ["docs/quality-guide.md", "scripts/gen-plugin.mjs"]) {
+			assert.ok(GEN_PLUGIN_TRIGGER.test(file), file);
+		}
 	});
 
 	it("matches the Codex assembly sources and generated roots", () => {
@@ -51,51 +38,16 @@ describe("GEN_PLUGIN_TRIGGER", () => {
 		}
 	});
 
-	it("matches a .claude/skills/pfd-ecosystem/ path", () => {
-		assert.equal(
-			GEN_PLUGIN_TRIGGER.test(".claude/skills/pfd-ecosystem/SKILL.md"),
-			true,
-		);
-	});
-
-	it("matches a .claude/skills/pfd-retro/ path", () => {
-		assert.equal(
-			GEN_PLUGIN_TRIGGER.test(".claude/skills/pfd-retro/SKILL.md"),
-			true,
-		);
-	});
-
-	it("matches a .claude/skills/pfd-grill/ path", () => {
-		assert.equal(
-			GEN_PLUGIN_TRIGGER.test(".claude/skills/pfd-grill/SKILL.md"),
-			true,
-		);
-	});
-
-	it("matches .claude/commands/pfd-cycle.md", () => {
-		assert.equal(
-			GEN_PLUGIN_TRIGGER.test(".claude/commands/pfd-cycle.md"),
-			true,
-		);
-	});
-
-	it("matches .claude/commands/pfd-init.md", () => {
-		assert.equal(GEN_PLUGIN_TRIGGER.test(".claude/commands/pfd-init.md"), true);
-	});
-
-	it("matches .claude/commands/pfd-retro.md", () => {
-		assert.equal(
-			GEN_PLUGIN_TRIGGER.test(".claude/commands/pfd-retro.md"),
-			true,
-		);
-	});
-
-	// Whether DISTRIBUTED_AGENTS itself lists every agent that should ship is a
-	// different question, checked against .claude/agents/ in
-	// intentional-duplication.test.mjs (#613).
-	it("matches each agent file DISTRIBUTED_AGENTS names", () => {
-		for (const file of DISTRIBUTED_AGENTS) {
-			assert.equal(GEN_PLUGIN_TRIGGER.test(`.claude/agents/${file}`), true);
+	it("covers generated Claude skills, commands, and agents on disk", () => {
+		for (const directory of ["skills", "commands", "agents"]) {
+			const dir = new URL(
+				`../../scripts/harness-template/${directory}/`,
+				import.meta.url,
+			);
+			for (const entry of readdirSync(dir)) {
+				const path = `.claude/${directory}/${entry}${directory === "skills" ? "/SKILL.md" : ""}`;
+				assert.ok(GEN_PLUGIN_TRIGGER.test(path), path);
+			}
 		}
 	});
 
@@ -112,13 +64,6 @@ describe("GEN_PLUGIN_TRIGGER", () => {
 
 	it("does not match an unrelated root-level README.md", () => {
 		assert.equal(GEN_PLUGIN_TRIGGER.test("README.md"), false);
-	});
-
-	it("matches a .claude/skills/pfd-ops/ path", () => {
-		assert.equal(
-			GEN_PLUGIN_TRIGGER.test(".claude/skills/pfd-ops/SKILL.md"),
-			true,
-		);
 	});
 
 	it("does not match an unrelated root-level file", () => {

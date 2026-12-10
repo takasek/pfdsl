@@ -1,10 +1,16 @@
-pub struct PreparedPdf {
-    pub html: String,
-    pub width: f64,
-    pub height: f64,
+#[tauri::command]
+pub(crate) async fn export_pdf(svg: String, width: f64, height: f64) -> Result<Vec<u8>, String> {
+    let prepared = prepare(&svg, width, height)?;
+    render(prepared.html, prepared.width, prepared.height).await
 }
 
-pub fn prepare(svg: &str, width: f64, height: f64) -> Result<PreparedPdf, String> {
+struct PreparedPdf {
+    html: String,
+    width: f64,
+    height: f64,
+}
+
+fn prepare(svg: &str, width: f64, height: f64) -> Result<PreparedPdf, String> {
     Ok(PreparedPdf {
         html: envelope(svg, width, height)?,
         width: (width * 0.75).ceil(),
@@ -89,7 +95,7 @@ fn envelope(svg: &str, width: f64, height: f64) -> Result<String, String> {
 }
 
 #[cfg(target_os = "macos")]
-pub async fn render(html: String, width: f64, height: f64) -> Result<Vec<u8>, String> {
+async fn render(html: String, width: f64, height: f64) -> Result<Vec<u8>, String> {
     use std::{
         ffi::{c_char, c_void, CStr, CString},
         slice,
@@ -139,7 +145,7 @@ pub async fn render(html: String, width: f64, height: f64) -> Result<Vec<u8>, St
 }
 
 #[cfg(not(target_os = "macos"))]
-pub async fn render(_html: String, _width: f64, _height: f64) -> Result<Vec<u8>, String> {
+async fn render(_html: String, _width: f64, _height: f64) -> Result<Vec<u8>, String> {
     Err("Native PDF export is available only on macOS".into())
 }
 

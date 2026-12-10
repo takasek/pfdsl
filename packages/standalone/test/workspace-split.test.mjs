@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { withFormatHost } from "./helpers/format-host.mjs";
@@ -55,14 +56,12 @@ test("keeps the divider's range within the pane minimum widths", async () => {
 		fileURLToPath(new URL("./helpers/format-monaco.mjs", import.meta.url)),
 		instances,
 		async ({ create, window }) => {
-			window.document.documentElement.style.setProperty(
-				"--editor-min-width",
-				"440px",
+			const style = window.document.createElement("style");
+			style.textContent = await readFile(
+				new URL("../src/style.css", import.meta.url),
+				"utf8",
 			);
-			window.document.documentElement.style.setProperty(
-				"--preview-min-width",
-				"260px",
-			);
+			window.document.head.append(style);
 			const { tab } = create("a >> p -> b\n");
 			tab.container.getBoundingClientRect = () =>
 				new window.DOMRect(0, 0, 800, 600);

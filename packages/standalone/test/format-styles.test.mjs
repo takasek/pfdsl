@@ -15,9 +15,13 @@ const withHost = (entry, run) =>
 test("flat formatting uses the current unsaved source and one bracketed editor edit", async () => {
 	await withHost("document-tab", async ({ create }) => {
 		const { tab, editor } = create("original >> work -> result\n");
-		editor.model.source = "fresh>>step->next";
+		const frontmatter = "---\nlayout:\n  direction: TB\n---\n";
+		editor.model.source = `${frontmatter}fresh>>step->next`;
 		tab.format("flat");
-		assert.equal(editor.getValue(), "fresh >> step\nstep -> next\n");
+		assert.equal(
+			editor.getValue(),
+			`${frontmatter}fresh >> step\nstep -> next\n`,
+		);
 		assert.equal(editor.edits.length, 1);
 		assert.equal(editor.undoStops, 2);
 		assert.equal(editor.edits[0].origin, "pfdsl.format");

@@ -54,7 +54,8 @@ Open PRは#1451（完了chain回収）、#361（記事計画）、#122（公開�
 共有preview／近隣／cue／connector／作成位置の限定135件、拡張connector／controller13件、正規化と分割6件が成功した。
 Chrome probeは本番CSSと本番正規化部品を使い、800/900/1280/320px、sidebarなし／227px相当、本文100/200%、source10/50/90%の48ケースで文字領域・幅・Close／Escapeとfocus復帰を測った。
 代表幅36ケースが検収対象で、320pxの12ケースは限界の記録であり任意の極小幅への保証ではない。
-テストは`test/normalized-width-probe.mjs`を明示実行し、Chromeの場所は`PFDSL_PROBE_BROWSER`で指定できる。
+#1448の修正前6失敗と極小幅でのパネル幅26pxは、当時の分割幅を模した測定結果である。現在の実際の文書タブではプレビュー列に最小幅があり、Chromeで画面幅320pxの全12ケースと800px・source 90%の全4ケースを測ると、プレビュー列もパネルも260pxだった。
+リポジトリのルートで `make build` を済ませてから `node packages/standalone/test/normalized-width-probe.mjs` を実行すると、実際の文書タブでこの配置を検査できる。Chrome の場所は `PFDSL_PROBE_BROWSER` で指定できる。
 OS全体や個人設定は変更していない。
 
 ## 候補登録

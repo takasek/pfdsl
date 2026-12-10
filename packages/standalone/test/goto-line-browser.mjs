@@ -45,7 +45,6 @@ try {
 	const page = await browser.newPage({
 		viewport: { width: 1180, height: 812 },
 	});
-	page.setDefaultTimeout(5000);
 	const errors = [];
 	page.on("pageerror", (error) => errors.push(error.message));
 	await page.goto(server.resolvedUrls.local[0]);
@@ -185,14 +184,21 @@ try {
 	await close("Enter");
 	assert.deepEqual(await position(0), { lineNumber: 2, column: 2 });
 	await open();
-	await input.fill(">Go to Line");
-	await page
-		.locator(".quick-input-widget:visible .monaco-list-row")
-		.filter({ hasText: "Go to Line" })
-		.first()
-		.waitFor();
+	await input.fill(">PFDSL node occurrence");
+	const candidates = page.getByRole("option", {
+		name: /PFDSL node occurrence/i,
+	});
+	await candidates.nth(1).waitFor();
+	const [first, second] = await candidates.evaluateAll((rows) =>
+		rows.map((row) => row.id),
+	);
+	const activeCandidate = () => input.getAttribute("aria-activedescendant");
+	assert.notEqual(first, second);
+	assert.equal(await activeCandidate(), first);
 	await page.keyboard.press("ArrowDown");
+	assert.equal(await activeCandidate(), second);
 	await page.keyboard.press("ArrowUp");
+	assert.equal(await activeCandidate(), first);
 	await close("Escape");
 	console.log(
 		"PASS F1/prefix transitions and command candidate keyboard navigation",

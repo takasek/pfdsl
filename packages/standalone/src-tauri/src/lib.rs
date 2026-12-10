@@ -95,7 +95,7 @@ pub fn run() {
             exports::choose_export,
             exports::write_export,
             exports::release_export,
-            exports::export_pdf,
+            pdf::export_pdf,
             exit::finish_app_exit,
             exit::exit_listener_ready,
             document_capabilities,
@@ -335,31 +335,51 @@ mod recent_tests {
 
 #[cfg(test)]
 mod document_capability_tests {
- use super::*;
- #[test] fn close_never_offers_save_without_both_native_and_frontend_support() {
-  for native_save in [false, true] { for frontend_save in [false, true] {
-   let capability = native_directory::Capabilities { save: native_save, reason: if native_save { None } else { Some("Unsupported saving") }, directory_tracking: "selected-path", protection_metadata: false };
-   let (message, buttons) = close_prompt("dirty.pfdsl", capability, frontend_save);
-   if native_save && frontend_save {
-    assert!(matches!(buttons, MessageDialogButtons::YesNoCancelCustom(_, _, _)));
-    assert!(message.contains("Save changes"));
-   } else {
-    match buttons { MessageDialogButtons::YesNoCancelCustom(keep, discard, cancel) => { assert_eq!(keep, "Keep Editing", "Return must retain unsaved content"); assert_eq!(discard, "Discard"); assert_eq!(cancel, "Cancel", "dismissal must retain unsaved content"); }, _ => panic!("Save must not be offered") }
-    assert!(message.contains("Discard changes"));
-    assert!(message.contains(if native_save { "could not be confirmed" } else { "Unsupported saving" }));
-   }
-  } }
- }
- #[test] fn unavailable_save_requires_explicit_discard() {
-  for result in [MessageDialogResult::Ok, MessageDialogResult::Cancel, MessageDialogResult::Yes, MessageDialogResult::No, MessageDialogResult::Custom("Cancel".into()), MessageDialogResult::Custom("Keep Editing".into()), MessageDialogResult::Custom("Save".into())] {
-   assert_eq!(close_decision(result, false), "cancel", "default and dismissed results must retain the editor");
-  }
-  assert_eq!(close_decision(MessageDialogResult::Custom("Discard".into()), false), "discard");
- }
- #[test] fn supported_close_decisions_keep_their_existing_meaning() {
-  for result in [MessageDialogResult::Yes, MessageDialogResult::Custom("Save".into())] { assert_eq!(close_decision(result, true), "save"); }
-  for result in [MessageDialogResult::No, MessageDialogResult::Custom("Discard".into())] { assert_eq!(close_decision(result, true), "discard"); }
-  for result in [MessageDialogResult::Cancel, MessageDialogResult::Ok, MessageDialogResult::Custom("Cancel".into())] { assert_eq!(close_decision(result, true), "cancel"); }
- }
+    use super::*;
 
+    #[test]
+    fn close_prompt_identifies_the_document_and_offers_save_only_when_supported() {
+        let name = "Quarterly review.pfdsl";
+        for (native_save, frontend_save, primary, prompt_action) in [
+            (true, true, "Save", "Save changes"),
+            (true, false, "Keep Editing", "Discard changes"),
+            (false, true, "Keep Editing", "Discard changes"),
+            (false, false, "Keep Editing", "Discard changes"),
+        ] {
+            let reason = (!native_save).then_some("Saving is unavailable on this platform");
+            let capability = native_directory::Capabilities {
+                save: native_save, reason, directory_tracking: "selected-path", protection_metadata: false,
+            };
+            let (message, buttons) = close_prompt(name, capability, frontend_save);
+            assert!(message.contains(name));
+            assert!(message.contains(prompt_action), "{message}");
+            if let Some(reason) = reason {
+                assert!(message.contains(reason));
+            } else if !frontend_save {
+                assert!(message.contains("could not be confirmed"), "{message}");
+            }
+            let MessageDialogButtons::YesNoCancelCustom(yes, no, cancel) = buttons else {
+                panic!("the close prompt needs three choices");
+            };
+            assert_eq!([yes, no, cancel], [primary, "Discard", "Cancel"]);
+        }
+    }
+
+    #[test]
+    fn close_decisions_keep_unsaved_changes_unless_saving_or_discarding_is_authorized() {
+        use MessageDialogResult::{Cancel, Custom, No, Ok, Yes};
+        for (result, with_save, without_save) in [
+            (Yes, "save", "cancel"),
+            (No, "discard", "cancel"),
+            (Custom("Save".into()), "save", "cancel"),
+            (Custom("Discard".into()), "discard", "discard"),
+            (Custom("Keep Editing".into()), "cancel", "cancel"),
+            (Custom("Cancel".into()), "cancel", "cancel"),
+            (Cancel, "cancel", "cancel"),
+            (Ok, "cancel", "cancel"),
+        ] {
+            assert_eq!(close_decision(result.clone(), true), with_save, "{result:?}");
+            assert_eq!(close_decision(result.clone(), false), without_save, "{result:?}");
+        }
+    }
 }

@@ -74,24 +74,19 @@ describe("buildHoverLines", () => {
 		expect(lines).toContain("**Spec Doc**");
 		expect(lines).toContain("> A spec document");
 		const table = tableContent(lines);
-		expect(table).toContain("_owner_");
-		expect(table).toContain("alice");
-		expect(table).toContain("_externalStakeholders_");
-		expect(table).toContain("corp-a, corp-b");
-		expect(table).toContain("_status_");
-		expect(table).toContain("done");
-		expect(table).toContain("_tags_");
-		expect(table).toContain("core, released");
-		expect(table).toContain("_parts_");
-		expect(table).toContain("a, b");
-		expect(table).toContain("_group_");
-		expect(table).toContain("g1");
-		expect(table).toContain("_criteria_");
-		expect(table).toContain("no duplicates");
-		expect(table).toContain("_location_");
-		expect(table).toContain("src/orders/");
-		expect(table).toContain("_revises_");
-		expect(table).toContain("art0");
+		expect(table.split("\n")).toEqual(
+			expect.arrayContaining([
+				"| _owner_ | alice |",
+				"| _externalStakeholders_ | corp-a, corp-b |",
+				"| _status_ | done |",
+				"| _tags_ | core, released |",
+				"| _parts_ | a, b |",
+				"| _group_ | g1 |",
+				"| _criteria_ | no duplicates |",
+				"| _location_ | src/orders/ |",
+				"| _revises_ | art0 |",
+			]),
+		);
 	});
 
 	it("omits artifact meta fields that are absent", () => {
@@ -121,42 +116,34 @@ describe("buildHoverLines", () => {
 		expect(lines).toContain("**Build**");
 		expect(lines).toContain("> Builds the app");
 		const table = tableContent(lines);
-		expect(table).toContain("_owner_");
-		expect(table).toContain("bob");
-		expect(table).toContain("_externalStakeholders_");
-		expect(table).toContain("vendor");
-		expect(table).toContain("_group_");
-		expect(table).toContain("ops");
-		expect(table).toContain("_tags_");
-		expect(table).toContain("ci");
-		expect(table).toContain("_command_");
-		expect(table).toContain("make build");
-		expect(table).toContain("_subflow_");
-		expect(table).toContain("sub.pfdsl");
-		expect(lines.some((l) => l.includes("▶ Run command"))).toBe(false); // no docUri
+		expect(table.split("\n")).toEqual(
+			expect.arrayContaining([
+				"| _owner_ | bob |",
+				"| _externalStakeholders_ | vendor |",
+				"| _group_ | ops |",
+				"| _tags_ | ci |",
+				"| _command_ | make build |",
+				"| _subflow_ | sub.pfdsl |",
+			]),
+		);
 	});
 
-	it("shows run command link in command table cell when docUri provided", () => {
+	it.each([
+		undefined,
+		"../",
+	])("includes the command, document URI and basePath %s in the run link", (basePath) => {
+		const uri = "file:///repo/sub/a.pfdsl";
 		const fm = {
+			...(basePath === undefined ? {} : { basePath }),
 			process: { P1: { command: "make build" } },
 		};
-		const lines = buildHoverLines("P1", "process", fm, "file:///repo/a.pfdsl");
-		const table = tableContent(lines);
-		expect(table).toContain("_command_");
-		expect(table).toContain("make build");
-		expect(table).toContain("[▶ run](command:pfdsl._runProcessCommand?");
-		expect(table).toContain("make%20build");
-	});
-
-	it("returns only header and separator when id not in frontmatter", () => {
-		const fm = { artifact: {} };
-		const lines = buildHoverLines("missing", "artifact", fm);
-		expect(lines).toHaveLength(2);
-	});
-
-	it("returns only header and separator when frontmatter is null", () => {
-		const lines = buildHoverLines("x", "artifact", null);
-		expect(lines).toHaveLength(2);
+		const table = tableContent(buildHoverLines("P1", "process", fm, uri));
+		const args = encodeURIComponent(
+			JSON.stringify(["make build", uri, basePath ?? null]),
+		);
+		expect(table).toContain(
+			`[▶ run](command:pfdsl._runProcessCommand?${args})`,
+		);
 	});
 
 	it("normalizes location array to comma-separated string", () => {
@@ -356,24 +343,6 @@ describe("buildHoverLines", () => {
 		const table = tableContent(lines);
 		expect(table).toContain("file:///repo/config.json");
 	});
-
-	it("passes basePath as third arg in run command link when basePath is set", () => {
-		const fm = {
-			basePath: "../",
-			process: { P1: { command: "make build" } },
-		};
-		const lines = buildHoverLines(
-			"P1",
-			"process",
-			fm,
-			"file:///repo/sub/a.pfdsl",
-		);
-		const table = tableContent(lines);
-		expect(table).toContain("_command_");
-		expect(table).toContain("make build");
-		// The JSON args should include basePath as third element
-		expect(table).toContain("..%2F"); // "../" URL-encoded
-	});
 });
 
 describe("buildHoverLines (group kind)", () => {
@@ -425,18 +394,6 @@ describe("buildHoverLines (group kind)", () => {
 		};
 		const lines = buildHoverLines("empty", "group", fm);
 		expect(lines.some((l) => l.startsWith("| | |"))).toBe(false);
-	});
-
-	it("handles group with no label", () => {
-		const fm = { group: { g2: {} } };
-		const lines = buildHoverLines("g2", "group", fm);
-		expect(lines[0]).toBe("🗂 **g2**");
-		expect(lines).toHaveLength(2); // header + "---"
-	});
-
-	it("returns only header and separator when id not in frontmatter group", () => {
-		const lines = buildHoverLines("unknown", "group", null);
-		expect(lines).toHaveLength(2);
 	});
 });
 it("shows filesystem locations as text in unsaved and virtual documents while retaining URL links", () => {

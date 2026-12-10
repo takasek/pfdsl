@@ -137,134 +137,43 @@ test("tagName concatenates prefix and version", () => {
 	assert.equal(tagName(RELEASE_KINDS.vscode, "0.0.14"), "vscode-v0.0.14");
 });
 
-test("pinMarketplaceSourceToTag replaces a bare relative-path source with a tag-pinned git-subdir source", () => {
-	const before = `{
-	"name": "pfdsl",
-	"plugins": [
-		{
-			"name": "pfdsl",
-			"description": "desc",
-			"source": "./plugin/pfdsl"
-		}
-	]
-}
-`;
-	const after = pinMarketplaceSourceToTag(before, "v0.0.19");
-	assert.deepEqual(JSON.parse(after).plugins[0].source, {
+test("pinning the marketplace updates the plugin source and preserves its other metadata", () => {
+	const destination = {
 		source: "git-subdir",
 		url: "https://github.com/takasek/pfdsl.git",
 		path: "plugin/pfdsl",
 		ref: "v0.0.19",
-	});
+	};
+	const entry = { name: "pfdsl", description: "Process Flow DSL" };
+	const other = { name: "another-plugin", source: "./another-plugin" };
+	for (const source of ["./plugin/pfdsl", { ...destination, ref: "v0.0.18" }]) {
+		const before = {
+			name: "marketplace",
+			plugins: [{ ...entry, source }, other],
+		};
+		const after = pinMarketplaceSourceToTag(JSON.stringify(before), "v0.0.19");
+		assert.deepEqual(JSON.parse(after), {
+			name: "marketplace",
+			plugins: [{ ...entry, source: destination }, other],
+		});
+		assert.match(after, /\n\t"plugins"/);
+		assert.ok(after.endsWith("\n"));
+	}
 });
 
-test("pinMarketplaceSourceToTag updates ref on an already-pinned source", () => {
-	const before = `{
-	"plugins": [
-		{
-			"name": "pfdsl",
-			"source": {
-				"source": "git-subdir",
-				"url": "https://github.com/takasek/pfdsl.git",
-				"path": "plugin/pfdsl",
-				"ref": "v0.0.18"
-			}
-		}
-	]
-}
-`;
-	const after = pinMarketplaceSourceToTag(before, "v0.0.19");
-	assert.equal(JSON.parse(after).plugins[0].source.ref, "v0.0.19");
-});
-
-test("pinMarketplaceSourceToTag preserves tab indentation and trailing newline", () => {
-	const before =
-		'{\n\t"plugins": [\n\t\t{ "name": "pfdsl", "source": "./plugin/pfdsl" }\n\t]\n}\n';
-	const after = pinMarketplaceSourceToTag(before, "v0.0.19");
-	assert.match(after, /\n$/);
-	assert.match(after, /\t"plugins"/);
-});
-
-test("release candidates intersect ready processes with tag-selected IDs", () => {
+test("release candidates are all outputs of ready processes selected by tag", () => {
 	const ready = [
-		{ id: "ship_tools", outputs: ["cli_release"] },
-		{ id: "publish_cli_legacy", outputs: ["not_tagged"] },
+		{ id: "ship_tools", outputs: ["cli", "documentation"] },
+		{ id: "publish_cli_old", outputs: ["untagged"] },
 		{ id: "ship_extension", outputs: ["extension"] },
 	];
 	assert.deepEqual(
-		releaseMilestoneCandidateArtifactIds(ready, ["ship_tools", "not_ready"]),
-		["cli_release"],
-	);
-});
-
-test("releaseMilestoneCandidateArtifactIds collects outputs of tag-selected ready processes", () => {
-	const ready = [
-		{
-			id: "publish_cli_ansi_color",
-			label: "x",
-			inputs: [],
-			outputs: ["cli_release_ansi_color"],
-		},
-		{
-			id: "implement_something",
-			label: "x",
-			inputs: [],
-			outputs: ["something"],
-		},
-	];
-	assert.deepEqual(
-		releaseMilestoneCandidateArtifactIds(ready, ["publish_cli_ansi_color"]),
-		["cli_release_ansi_color"],
-	);
-});
-
-test("releaseMilestoneCandidateArtifactIds returns an empty array when no ready process is selected by the tag", () => {
-	const ready = [
-		{
-			id: "implement_something",
-			label: "x",
-			inputs: [],
-			outputs: ["something"],
-		},
-	];
-	assert.deepEqual(releaseMilestoneCandidateArtifactIds(ready, []), []);
-});
-
-test("releaseMilestoneCandidateArtifactIds flattens outputs across multiple matching processes", () => {
-	const ready = [
-		{ id: "publish_cli_a", label: "x", inputs: [], outputs: ["cli_release_a"] },
-		{
-			id: "publish_cli_b",
-			label: "x",
-			inputs: [],
-			outputs: ["cli_release_b1", "cli_release_b2"],
-		},
-	];
-	assert.deepEqual(
 		releaseMilestoneCandidateArtifactIds(ready, [
-			"publish_cli_a",
-			"publish_cli_b",
+			"ship_tools",
+			"ship_extension",
+			"not_ready",
 		]),
-		["cli_release_a", "cli_release_b1", "cli_release_b2"],
+		["cli", "documentation", "extension"],
 	);
-});
-
-test("releaseMilestoneCandidateArtifactIds accepts IDs selected for another release kind", () => {
-	const ready = [
-		{ id: "publish_ext_foo", label: "x", inputs: [], outputs: ["ext_foo"] },
-	];
-	assert.deepEqual(
-		releaseMilestoneCandidateArtifactIds(ready, ["publish_ext_foo"]),
-		["ext_foo"],
-	);
-});
-
-test("release candidates never fall back to the old prefix", () => {
-	assert.deepEqual(
-		releaseMilestoneCandidateArtifactIds(
-			[{ id: "publish_cli_old", outputs: ["old"] }],
-			[],
-		),
-		[],
-	);
+	assert.deepEqual(releaseMilestoneCandidateArtifactIds(ready, []), []);
 });

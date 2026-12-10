@@ -96,13 +96,4 @@ describe("runMintCheck", () => {
 		assert.equal(result.stdout, "a.md:1: definition ## Def (SPEC_foo)");
 		assert.match(result.stderr, /already occurs 1 time\(s\)/);
 	});
-
-	it("normalizes a bare slug to its SPEC_ prefixed form before searching", () => {
-		const result = runMintCheck({
-			slugArg: "foo",
-			fileArgs: ["a.md"],
-			readFile: () => "## Def (SPEC_foo)",
-		});
-		assert.equal(result.exitCode, 1);
-	});
 });

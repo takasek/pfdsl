@@ -202,7 +202,14 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
-      - run: cargo +stable test --manifest-path packages/standalone/src-tauri/Cargo.toml --locked --lib
+      - name: Test the macOS library and recover a native save failure in the document host
+        run: |
+          receipt="$(mktemp -d "$RUNNER_TEMP/pfdsl-save.XXXXXX")/receipt.json"
+          PFDSL_SAVE_RECEIPT_PATH="$receipt" cargo +stable test --manifest-path packages/standalone/src-tauri/Cargo.toml --locked --lib
+          test -s "$receipt"
+          PFDSL_NATIVE_SAVE_RECEIPT="$receipt" node --test packages/standalone/test/document-host-recovery.test.mjs
+      - name: Test Monaco menu actions and macOS keybindings
+        run: node --test packages/standalone/test/monaco-menu.test.mjs
       # Native unit tests run on the runner architecture; this compiles the Apple Silicon app.
       # Neither check substitutes for the GUI/IME acceptance on a real Apple Silicon Mac.
       - run: pnpm --filter @pfdsl/standalone tauri build --target aarch64-apple-darwin --bundles app

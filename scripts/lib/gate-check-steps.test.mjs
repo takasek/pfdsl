@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { analyze, isUnreadableError } from "../../packages/core/dist/index.js";
 
-import { checkCommitSubjects } from "./commit-subjects.mjs";
 import {
 	analyzeAdoptedPfdsl,
 	checkDocsStep,
@@ -803,102 +802,14 @@ describe("collectSizeDeltas", () => {
 });
 
 describe("commitSubjectStep", () => {
-	// The verdict itself belongs to checkCommitSubjects, which has its own
-	// tests. What is only true here is the mapping from a base branch name to
-	// the refs that function takes, and that the row comes back untouched.
-	const log = (...subjects) =>
-		subjects.map((s, i) => `sha${i}\t${s}\n`).join("");
-
-	it("asks for origin/<base>..HEAD with the shared range options", () => {
+	it("reports the invalid topic subject while excluding commits already on main", () => {
 		const { exec, calls } = fakeExec({
-			"git log": { out: log("feat(cli): a") },
+			"git log": { out: "abc123\tadd a thing\n" },
 		});
-		commitSubjectStep({ exec, base: "release" });
-		const logCall = calls.find((c) => c.startsWith("git log"));
-		// Exact, not a set of substring checks. The options are asserted here
-		// rather than only in the shared function's own tests because
-		// re-inlining the old body in this step would leave those green while
-		// the gate and CI went back to judging different things — and a
-		// substring assertion would still pass if a traversal-narrowing option
-		// such as --first-parent were added, which drops the side parent's
-		// commits from the range.
-		assert.deepEqual(logCall?.split(" ").sort(), [
-			"--format=%h%x09%s",
-			"--no-merges",
-			"^refs/remotes/origin/main",
-			"git",
-			"log",
-			"origin/release..HEAD",
-		]);
-	});
-
-	it("delegates to the shared checker rather than holding its own copy", () => {
-		/** @type {unknown[]} */
-		const seen = [];
-		const row = { name: "commit subject lint", status: "PASS" };
-		const result = commitSubjectStep({
-			exec: () => ({ ok: true, out: "" }),
-			base: "main",
-			check: (args) => {
-				seen.push(args);
-				return row;
-			},
-		});
-		assert.equal(seen.length, 1);
-		assert.deepEqual(
-			{ baseRef: seen[0].baseRef, headRef: seen[0].headRef },
-			{ baseRef: "origin/main", headRef: "HEAD" },
-		);
-		// Identity, not deep equality: an inlined copy would return a row that
-		// merely looks the same.
-		assert.equal(result, row);
-	});
-
-	it("gets the same verdict as the shared checker on the default path", () => {
-		// The spy above only proves the injected path. What production runs is
-		// the default binding, and the way it goes stale is a fix landing in
-		// checkCommitSubjects that a copy here never gets — so the case is one
-		// whose answer depends on the parser rather than on the argv: a lone
-		// empty subject is FAIL when each record is anchored by its sha and
-		// SKIP under a plain newline split.
-		// A table rather than one case: a copy of today's logic agrees on any
-		// single input, so the wider the set the smaller the window in which a
-		// stale default still looks right.
-		const outputs = [
-			log(""),
-			log(" feat(cli): indented"),
-			log("feat(cli): a", ""),
-			log("feat(cli): a", "fix(cli): b"),
-			log("add a thing"),
-			// Shaped like a Conventional Commit but not one of the allowed
-			// types: a stale clone carrying a broader matcher agrees with the
-			// shared checker on every subject above and disagrees here.
-			log("wip: something"),
-			log("feat!: drop a flag"),
-			log("fix(cli): 直す"),
-			"",
-		];
-		for (const out of outputs) {
-			const log = { "git log": { out } };
-			const viaStep = commitSubjectStep({
-				exec: fakeExec(log).exec,
-				base: "main",
-			});
-			const direct = checkCommitSubjects({
-				exec: fakeExec(log).exec,
-				baseRef: "origin/main",
-				headRef: "HEAD",
-			});
-			assert.deepEqual(viaStep, direct, `disagreed on ${JSON.stringify(out)}`);
-		}
-	});
-
-	it("returns the shared check's row unchanged", () => {
-		const { exec } = fakeExec({
-			"git log": { out: log("feat(cli): a", "add a thing") },
-		});
-		const result = commitSubjectStep({ exec, base: "main" });
-		assert.equal(result.name, "commit subject lint");
+		const result = commitSubjectStep({ exec, base: "release" });
+		const refs = calls.find((call) => call.startsWith("git log "))?.split(" ");
+		assert.ok(refs?.includes("origin/release..HEAD"));
+		assert.ok(refs?.includes("^refs/remotes/origin/main"));
 		assert.equal(result.status, "FAIL");
 		assert.match(result.detail, /add a thing/);
 	});

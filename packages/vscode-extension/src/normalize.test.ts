@@ -2,7 +2,16 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type * as vscode from "vscode";
 
 const host = vi.hoisted(() => {
-	const channel = { clear: vi.fn(), appendLine: vi.fn(), show: vi.fn() };
+	const channel = {
+		lines: [] as string[],
+		clear() {
+			this.lines.length = 0;
+		},
+		appendLine(line: string) {
+			this.lines.push(line);
+		},
+		show: vi.fn(),
+	};
 	const callbacks = new Map<string, () => unknown>();
 	const window = {
 		activeTextEditor: undefined as vscode.TextEditor | undefined,
@@ -34,6 +43,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	clearAnalyzeCache();
 	host.window.activeTextEditor = undefined;
+	host.channel.lines = ["previous normalization"];
 	registerExport(
 		{ subscriptions: [] } as unknown as vscode.ExtensionContext,
 		() => undefined,
@@ -54,15 +64,15 @@ it.each([
 		},
 	} as unknown as vscode.TextEditor;
 	host.callbacks.get("pfdsl.normalize")!();
-	expect(host.channel.clear).toHaveBeenCalledOnce();
-	expect(host.channel.appendLine.mock.calls).toEqual([[output]]);
+	expect(host.channel.lines).toEqual([output]);
 	expect(host.channel.show.mock.calls).toEqual([[true]]);
 	expect(host.window.showErrorMessage).not.toHaveBeenCalled();
 });
 
 it("blocks errors without clearing previous channel content and ignores absent editors", () => {
 	host.callbacks.get("pfdsl.normalize")!();
-	expect(host.channel.clear).not.toHaveBeenCalled();
+	expect(host.channel.lines).toEqual(["previous normalization"]);
+	expect(host.channel.show).not.toHaveBeenCalled();
 	host.window.activeTextEditor = {
 		document: {
 			languageId: "pfdsl",
@@ -72,8 +82,7 @@ it("blocks errors without clearing previous channel content and ignores absent e
 		},
 	} as unknown as vscode.TextEditor;
 	host.callbacks.get("pfdsl.normalize")!();
-	expect(host.channel.clear).not.toHaveBeenCalled();
-	expect(host.channel.appendLine).not.toHaveBeenCalled();
+	expect(host.channel.lines).toEqual(["previous normalization"]);
 	expect(host.channel.show).not.toHaveBeenCalled();
 	expect(host.window.showErrorMessage).toHaveBeenCalledWith(
 		"Fix errors before normalizing.",

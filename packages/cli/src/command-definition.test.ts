@@ -4,6 +4,7 @@ import { defineCommand, type OptionValues } from "./command-definition.js";
 const schema = {
 	json: { type: "boolean" },
 	limit: { type: "string", multiple: true },
+	toggle: { type: "boolean", multiple: true },
 } as const;
 
 // A helper can name its argument freely and retain the schema's input type.
@@ -16,26 +17,6 @@ function resultFor(options: OptionValues<typeof schema>) {
 }
 
 describe("command definition", () => {
-	it("types repeated boolean values as the parser's comma-joined string", async () => {
-		const command = defineCommand(
-			{ toggle: { type: "boolean", multiple: true } },
-			{
-				name: "repeated",
-				synopsis: "repeated",
-				description: [],
-				help: "",
-				run: (_positionals, options) => {
-					const normalized: string | undefined = options.toggle;
-					return { stdout: normalized ?? "", stderr: "", exitCode: 0 };
-				},
-			},
-		);
-		expect(await command.run([], { toggle: "true,true" })).toEqual({
-			stdout: "true,true",
-			stderr: "",
-			exitCode: 0,
-		});
-	});
 	it("passes normalized optional values to an extracted handler", async () => {
 		const command = defineCommand(schema, {
 			name: "sample",
@@ -44,7 +25,7 @@ describe("command definition", () => {
 			help: "sample help",
 			run: (_positionals, options) => resultFor(options),
 		});
-		expect(command.options).toBe(schema);
+		expect(command.options).toEqual(schema);
 		expect(await command.run([], { json: true, limit: "1,2" })).toEqual({
 			stdout: '{"json":true,"limit":"1,2"}',
 			stderr: "",
@@ -69,6 +50,7 @@ function typeContracts(): void {
 		run: (_positionals, options) => {
 			const json: boolean | undefined = options.json;
 			const limit: string | undefined = options.limit;
+			const toggle: string | undefined = options.toggle;
 			// @ts-expect-error An undeclared key must not widen the inferred schema.
 			options.unknown;
 			// @ts-expect-error Boolean options do not become string options.
@@ -77,7 +59,7 @@ function typeContracts(): void {
 			const wrongArray: string[] | undefined = options.limit;
 			void wrongString;
 			void wrongArray;
-			return resultFor({ json, limit });
+			return resultFor({ json, limit, toggle });
 		},
 	});
 	defineCommand(

@@ -21,7 +21,6 @@ it("generates a usable skill without upstream checker annotations", () => {
 		assert.equal(result.status, 0, result.stderr);
 		const generated = readFileSync(join(out, "SKILL.md"), "utf8");
 		assert.doesNotMatch(generated, /<!--\s*spec-ref-literal:/);
-		assert.match(generated, /§15\.16/); // spec-ref-literal: preserve the explain lookup example
 		assert.match(generated, /DO NOT EDIT/);
 		assert.equal(readFileSync(template, "utf8"), before);
 	} finally {

@@ -15,16 +15,18 @@ describe("lex", () => {
 		expect(types("")).toEqual(["EOF"]);
 	});
 
-	it(">>? takes priority over >>", () => {
-		expect(types(">>?")).toEqual(["ARROW_FEEDBACK", "EOF"]);
-	});
-
-	it(">> is recognized", () => {
-		expect(types(">>")).toEqual(["ARROW_INPUT", "EOF"]);
-	});
-
-	it("-> is recognized", () => {
-		expect(types("->")).toEqual(["ARROW_OUTPUT", "EOF"]);
+	it("separates adjacent identifiers and distinguishes all three arrows", () => {
+		const { tokens, diagnostics } = lex("a>>P->b>>?");
+		expect(diagnostics).toEqual([]);
+		expect(tokens.map(({ type, value }) => [type, value])).toEqual([
+			["ID", "a"],
+			["ARROW_INPUT", ">>"],
+			["ID", "P"],
+			["ARROW_OUTPUT", "->"],
+			["ID", "b"],
+			["ARROW_FEEDBACK", ">>?"],
+			["EOF", ""],
+		]);
 	});
 
 	it("brackets comma semicolon", () => {
@@ -57,23 +59,20 @@ describe("lex", () => {
 		expect(result.tokens[0]?.value).toBe("要件定義");
 	});
 
-	it("bare-id stops before >>", () => {
-		expect(types("a>>b")).toEqual(["ID", "ARROW_INPUT", "ID", "EOF"]);
-		expect(values("a>>b")).toEqual(["a", ">>", "b", ""]);
-	});
-
-	it("bare-id stops before ->", () => {
-		expect(types("P->B")).toEqual(["ID", "ARROW_OUTPUT", "ID", "EOF"]);
-	});
-
 	it("quoted-id: basic string", () => {
 		const result = lex('"hello world"');
 		expect(result.tokens[0]?.value).toBe("hello world");
 	});
 
-	it("quoted-id: escape sequences", () => {
-		const result = lex('"a\\"b\\\\c\\nd\\te"');
-		expect(result.tokens[0]?.value).toBe('a"b\\c\nd\te');
+	it("decodes quoted escapes and retains the original spelling", () => {
+		const spelling = '"a\\"b\\\\c\\nd\\te"';
+		const { tokens, diagnostics } = lex(spelling);
+		expect(diagnostics).toEqual([]);
+		expect(tokens[0]).toMatchObject({
+			type: "ID",
+			value: 'a"b\\c\nd\te',
+			raw: spelling,
+		});
 	});
 
 	it("quoted-id: # inside is not a comment", () => {
@@ -113,20 +112,41 @@ describe("lex", () => {
 		expect(bToken?.start.column).toBe(1);
 	});
 
-	it("unknown character: produces L002 error with position and message", () => {
-		const result = lex("@");
+	it("points to the unknown character after a supplementary Unicode letter", () => {
+		const result = lex("𐐀@");
 		const err = result.diagnostics.find((d) => d.severity === "error");
 		expect(err?.code).toBe("L002");
 		expect(err?.message).toContain("@");
-		expect(err?.range.start).toEqual({ line: 1, column: 1, offset: 0 });
-		expect(err?.range.end).toEqual({ line: 1, column: 2, offset: 1 });
+		expect(err?.range.start).toEqual({ line: 1, column: 2, offset: 2 });
+		expect(err?.range.end).toEqual({ line: 1, column: 3, offset: 3 });
 	});
 
-	it("L001: unclosed quoted identifier produces error and recovers rest of tokens", () => {
-		const result = lex('"unclosed A >> B');
-		const err = result.diagnostics.find((d) => d.code === "L001");
-		expect(err).toBeDefined();
-		expect(err?.severity).toBe("error");
+	it("diagnoses unclosed quotes at newline and EOF and keeps the intervening statement", () => {
+		const { tokens, diagnostics } = lex(
+			'"unclosed A >> B\nP -> B\n"unfinished',
+		);
+		expect(diagnostics).toMatchObject([
+			{
+				code: "L001",
+				severity: "error",
+				range: { start: { line: 1 }, end: { line: 1 } },
+			},
+			{
+				code: "L001",
+				severity: "error",
+				range: { start: { line: 3 }, end: { line: 3 } },
+			},
+		]);
+		expect(tokens.map(({ value }) => value)).toEqual([
+			"unclosed A >> B",
+			"\n",
+			"P",
+			"->",
+			"B",
+			"\n",
+			"unfinished",
+			"",
+		]);
 	});
 
 	describe("bare-id forbidden characters split tokens (spec.md's bare-id rules)", () => {

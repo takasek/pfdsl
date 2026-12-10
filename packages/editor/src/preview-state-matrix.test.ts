@@ -5,9 +5,9 @@ import type { MessageToWebview } from "./messages.js";
 import { mountPreview, NODE_CLICK_DELAY_MS } from "./preview.js";
 import { buildPreviewGraph } from "./preview-graph.js";
 
-const states = ["A", "B", "C", "D", "E"] as const;
-type State = (typeof states)[number];
-type Expected = readonly [boolean, boolean, boolean, boolean, boolean];
+const renderedStates = ["A", "B", "C", "D"] as const;
+type State = (typeof renderedStates)[number] | "E";
+type Expected = readonly [boolean, boolean, boolean, boolean];
 type Harness = Awaited<ReturnType<typeof setup>>;
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -16,7 +16,7 @@ afterEach(async () => {
 	vi.restoreAllMocks();
 });
 
-// Fixed acceptance matrix in A/B/C/D/E order, independent of preview internals.
+// A rendered diagram can be current, pending, stale, or stale and pending.
 const operations: Array<{
 	name: string;
 	expected: Expected;
@@ -26,7 +26,7 @@ const operations: Array<{
 }> = [
 	{
 		name: "diagnostic node mark",
-		expected: [true, true, true, true, false],
+		expected: [true, true, true, true],
 		check(s, expected) {
 			const mark = s.target().querySelector(".pfdsl-diagnostic-mark");
 			expect(mark !== null).toBe(expected);
@@ -38,7 +38,7 @@ const operations: Array<{
 	},
 	{
 		name: "stale node aria label guides source navigation",
-		expected: [false, false, true, true, false],
+		expected: [false, false, true, true],
 		check(s, expected) {
 			const label = s.target().getAttribute("aria-label") ?? "";
 			expect(label.includes("Double-click to go to source.")).toBe(expected);
@@ -47,7 +47,7 @@ const operations: Array<{
 	},
 	{
 		name: "view buttons",
-		expected: [true, true, true, true, false],
+		expected: [true, true, true, true],
 		check(s, expected) {
 			for (const id of ["zoom-in", "zoom-out", "fit-graph", "actual-size"])
 				expect(!s.button(id).disabled, id).toBe(expected);
@@ -55,7 +55,7 @@ const operations: Array<{
 	},
 	{
 		name: "Focus selected node button",
-		expected: [true, false, true, false, false],
+		expected: [true, false, true, false],
 		select: "a",
 		async check(s, expected) {
 			expect(!s.button("focus-selected-node").disabled).toBe(expected);
@@ -68,7 +68,7 @@ const operations: Array<{
 	},
 	{
 		name: "Connections button",
-		expected: [true, true, false, false, false],
+		expected: [true, true, false, false],
 		check(s, expected) {
 			expect(!s.button("node-actions-toggle").disabled).toBe(expected);
 			s.button("node-actions-toggle").click();
@@ -77,7 +77,7 @@ const operations: Array<{
 	},
 	{
 		name: "create definition capability",
-		expected: [true, false, false, false, false],
+		expected: [true, false, false, false],
 		select: "u",
 		check(s, expected) {
 			expect(s.preview.canCreateDefinition()).toBe(expected);
@@ -85,7 +85,7 @@ const operations: Array<{
 	},
 	{
 		name: "node click opens Connections",
-		expected: [true, false, false, false, false],
+		expected: [true, false, false, false],
 		async check(s, expected) {
 			s.target().dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
 			s.target().dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
@@ -96,7 +96,7 @@ const operations: Array<{
 	},
 	{
 		name: "node keyboard or context menu opens Connections",
-		expected: [true, false, false, false, false],
+		expected: [true, false, false, false],
 		variants: ["Enter", " ", "contextmenu"],
 		check(s, expected, variant) {
 			s.target().dispatchEvent(
@@ -110,7 +110,7 @@ const operations: Array<{
 	},
 	{
 		name: "node double-click sends only nodeClick",
-		expected: [true, true, true, true, false],
+		expected: [true, true, true, true],
 		check(s, expected) {
 			s.target().dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 			expect(s.postMessage.mock.calls).toEqual(
@@ -120,7 +120,7 @@ const operations: Array<{
 	},
 	{
 		name: "node double-click opens Connections",
-		expected: [true, false, false, false, false],
+		expected: [true, false, false, false],
 		check(s, expected) {
 			s.target().dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 			expect(s.panelOpen()).toBe(expected);
@@ -128,7 +128,7 @@ const operations: Array<{
 	},
 	{
 		name: "modified click opens location",
-		expected: [true, false, false, false, false],
+		expected: [true, false, false, false],
 		variants: ["metaKey", "ctrlKey"],
 		check(s, expected, variant) {
 			s.target().dispatchEvent(
@@ -141,7 +141,7 @@ const operations: Array<{
 	},
 	{
 		name: "hover visibility",
-		expected: [true, false, true, true, false],
+		expected: [true, false, true, true],
 		variants: ["pointer", "keyboard"],
 		check(s, expected, variant) {
 			s.hover(variant);
@@ -150,7 +150,7 @@ const operations: Array<{
 	},
 	{
 		name: "hover starts with last valid diagram notice",
-		expected: [false, false, true, true, false],
+		expected: [false, false, true, true],
 		variants: ["pointer", "keyboard"],
 		check(s, expected, variant) {
 			s.hover(variant);
@@ -161,7 +161,7 @@ const operations: Array<{
 	},
 	{
 		name: "hover includes modified-click hint",
-		expected: [true, false, false, false, false],
+		expected: [true, false, false, false],
 		variants: ["pointer", "keyboard"],
 		check(s, expected, variant) {
 			s.hover(variant);
@@ -170,7 +170,7 @@ const operations: Array<{
 	},
 	{
 		name: "persistent stale notice",
-		expected: [false, false, true, true, false],
+		expected: [false, false, true, true],
 		check(s, expected) {
 			expect(s.container.querySelector(".stale-notice") !== null).toBe(
 				expected,
@@ -179,7 +179,7 @@ const operations: Array<{
 	},
 ];
 
-describe.each(states)("preview state %s", (state) => {
+describe.each(renderedStates)("preview state %s", (state) => {
 	for (const operation of operations) {
 		it.each(
 			operation.variants ?? ["default"],
@@ -189,15 +189,36 @@ describe.each(states)("preview state %s", (state) => {
 				await s.preview.receive({ type: "focus", nodeId: operation.select });
 			await operation.check(
 				s,
-				operation.expected[states.indexOf(state)]!,
+				operation.expected[renderedStates.indexOf(state)]!,
 				variant,
 			);
-			if (state === "E") {
-				expect(s.container.querySelector("#inner g.node")).toBeNull();
-				expect(s.postMessage).not.toHaveBeenCalled();
-			}
 		});
 	}
+});
+
+it("disables diagram actions when the first document contains errors", async () => {
+	const s = await setup("E");
+	expect(s.container.querySelector("#preview-error")?.textContent).toContain(
+		"V010",
+	);
+	expect(s.container.querySelector("#inner g.node")).toBeNull();
+	expect(s.container.querySelector(".stale-notice")).toBeNull();
+
+	await s.preview.receive({ type: "focus", nodeId: "u" });
+	expect(s.preview.canCreateDefinition()).toBe(false);
+	for (const id of [
+		"zoom-in",
+		"zoom-out",
+		"fit-graph",
+		"actual-size",
+		"focus-selected-node",
+		"node-actions-toggle",
+	]) {
+		expect(s.button(id).disabled, id).toBe(true);
+	}
+	s.button("node-actions-toggle").click();
+	expect(s.panelOpen()).toBe(false);
+	expect(s.postMessage).not.toHaveBeenCalled();
 });
 
 async function setup(state: State) {
@@ -283,7 +304,7 @@ async function setup(state: State) {
 	}
 	postMessage.mockClear();
 	const target = () =>
-		container.querySelector<HTMLElement>('#inner [data-node-id="a"]') ?? root;
+		container.querySelector<HTMLElement>('#inner [data-node-id="a"]')!;
 	return {
 		state,
 		container,

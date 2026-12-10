@@ -25,22 +25,20 @@ describe("parseReleaseRef", () => {
 
 describe("validateReleaseRef", () => {
 	it("requires all library package versions to match the tag", () => {
-		assert.equal(
-			validateReleaseRef({
-				event: "push",
-				ref: "refs/tags/lib-v0.0.8",
-				tag: "lib-v0.0.8",
-				packageVersions: ["0.0.8", "0.0.8", "0.0.8"],
-			}),
-			null,
+		const release = {
+			event: "push",
+			ref: "refs/tags/lib-v0.0.8",
+			tag: "lib-v0.0.8",
+		};
+		const check = (packageVersions) =>
+			validateReleaseRef({ ...release, packageVersions });
+		assert.equal(check(["0.0.8", "0.0.8", "0.0.8"]), null);
+		assert.match(
+			check(["0.0.8", "0.0.7", "0.0.8"]),
+			/package versions do not match/,
 		);
 		assert.match(
-			validateReleaseRef({
-				event: "push",
-				ref: "refs/tags/lib-v0.0.8",
-				tag: "lib-v0.0.8",
-				packageVersions: ["0.0.8", "0.0.7", "0.0.8"],
-			}),
+			check(["0.0.7", "0.0.7", "0.0.7"]),
 			/package versions do not match/,
 		);
 	});

@@ -16,7 +16,7 @@ import { renderDotToSvg } from "@pfdsl/preview-engine";
 import { build } from "esbuild";
 import { processSnapshot } from "../src/processing.ts";
 
-test("product WebKit PDF and browser canvas preserve dimensions and Japanese text", {
+test("WebKit retains dimensions and artwork in PDF and PNG exports and preserves PDF text", {
 	skip: process.platform !== "darwin",
 	timeout: 180000,
 }, async (t) => {
@@ -48,30 +48,17 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 				manifest,
 				"--locked",
 				"--example",
-				"pdf-envelope",
+				"native-pdf",
 			],
 			{ encoding: "utf8", timeout: 120000 },
 		);
 		assert.equal(compiled.status, 0, compiled.stderr);
-		const envelope = join(
+		const pdfExport = join(
 			JSON.parse(metadata.stdout).target_directory,
-			"debug/examples/pdf-envelope",
+			"debug/examples/native-pdf",
 		);
-		function preparePdf(svg, width, height) {
-			writeFileSync(join(temporary, "input.svg"), svg);
-			const prepared = spawnSync(
-				envelope,
-				[join(temporary, "input.svg"), String(width), String(height)],
-				{ encoding: "utf8" },
-			);
-			assert.equal(prepared.status, 0, prepared.stderr);
-			const input = JSON.parse(prepared.stdout);
-			writeFileSync(join(temporary, "input.html"), input.html);
-			return input;
-		}
 		const svg =
-			'<svg xmlns="http://www.w3.org/2000/svg" width="640pt" height="480pt" viewBox="0 0 640.2 480.4"><text x="20" y="45" font-size="24" font-family="sans-serif">日本語の成果物 Export</text><rect x="10" y="60" width="600" height="400" fill="none" stroke="black"/></svg>';
-		const initial = preparePdf(svg, 640.2, 480.4);
+			'<svg xmlns="http://www.w3.org/2000/svg" width="640pt" height="480pt" viewBox="0 0 640.2 480.4"><text x="20" y="45" font-size="24" font-family="sans-serif">日本語の成果物 Export</text><rect x="10" y="60" width="600" height="400" fill="red" stroke="black"/></svg>';
 		await build({
 			entryPoints: [join(root, "src/export-image.ts")],
 			bundle: true,
@@ -91,7 +78,6 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 				"WebKit",
 				"-framework",
 				"PDFKit",
-				join(root, "src-tauri/native/pdf.m"),
 				join(root, "test/native-export-probe.m"),
 				"-o",
 				executable,
@@ -101,21 +87,33 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 		assert.equal(compile.status, 0, compile.stderr);
 		const pdf = join(temporary, "output.pdf"),
 			png = join(temporary, "output.png");
-		const probe = spawnSync(
-			executable,
-			[
-				join(temporary, "input.svg"),
-				join(temporary, "input.html"),
-				join(temporary, "png.js"),
-				String(initial.width),
-				String(initial.height),
-				pdf,
-				png,
-			],
-			{ encoding: "utf8", timeout: 40000 },
-		);
-		assert.equal(probe.status, 0, `${probe.stderr}\n${probe.stdout}`);
-		const result = JSON.parse(probe.stdout.trim().split("\n").at(-1));
+		function probeExport(source, width, height) {
+			const inputSvg = join(temporary, "input.svg");
+			writeFileSync(inputSvg, source);
+			const options = { encoding: "utf8", timeout: 40000 };
+			const rendered = spawnSync(
+				pdfExport,
+				[inputSvg, String(width), String(height), pdf],
+				options,
+			);
+			assert.equal(
+				rendered.status,
+				0,
+				`${rendered.error ?? ""}\n${rendered.stderr}`,
+			);
+			const inspected = spawnSync(
+				executable,
+				[inputSvg, join(temporary, "png.js"), pdf, png],
+				options,
+			);
+			assert.equal(
+				inspected.status,
+				0,
+				`${inspected.error ?? ""}\n${inspected.stderr}\n${inspected.stdout}`,
+			);
+			return JSON.parse(inspected.stdout.trim().split("\n").at(-1));
+		}
+		const result = probeExport(svg, 640.2, 480.4);
 		assert.equal(result.pdfPages, 1);
 		assert.ok(Math.abs(result.pdfWidth - 481) <= 0.1, JSON.stringify(result));
 		assert.ok(Math.abs(result.pdfHeight - 361) <= 0.1, JSON.stringify(result));
@@ -124,9 +122,16 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 		assert.equal(result.pngWidth, 641);
 		assert.equal(result.pngHeight, 481);
 		assert.ok(result.whiteCorner);
-		const header = readFileSync(png);
-		assert.equal(header.readUInt32BE(16), 641);
-		assert.equal(header.readUInt32BE(20), 481);
+		for (const [format, rgba] of [
+			["PNG", result.centerRGBA],
+			["PDF", result.pdfCenterRGBA],
+		]) {
+			const [red, green, blue, alpha] = rgba;
+			assert.ok(
+				red > 0.8 && green < red / 2 && blue < red / 2 && alpha > 0.98,
+				`expected the opaque red rectangle at the center of the ${format}, got ${rgba}`,
+			);
+		}
 		// Optional evidence destination is a local test output directory, never part of the product interface.
 		if (process.env.PFDSL_EXPORT_TEST_EVIDENCE) {
 			for (const name of ["output.pdf", "output.pdf.png", "output.png"])
@@ -140,14 +145,15 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 			);
 		}
 		const repository = fileURLToPath(new URL("../../../", import.meta.url));
-		const files = globSync("docs/samples/*.pfdsl", { cwd: repository })
-			.sort()
-			.concat([
-				".pfdsl/roadmap.pfdsl",
-				".pfdsl/workflow.pfdsl",
-				".pfdsl/pipeline.pfdsl",
-			]);
-		assert.ok(files.length > 0);
+		const samples = globSync("docs/samples/*.pfdsl", {
+			cwd: repository,
+		}).sort();
+		assert.ok(samples.length > 0, "the export corpus includes shipped samples");
+		const files = samples.concat([
+			".pfdsl/roadmap.pfdsl",
+			".pfdsl/workflow.pfdsl",
+			".pfdsl/pipeline.pfdsl",
+		]);
 		for (const relative of files)
 			await t.test(relative, async () => {
 				const path = join(repository, relative);
@@ -174,39 +180,8 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 					.map(Number);
 				const width = box[2],
 					height = box[3];
-				for (const [format, content] of Object.entries({
-					...sources,
-					svg: graphSvg,
-				}))
-					writeFileSync(join(temporary, `corpus.${format}`), content);
-				assert.match(
-					readFileSync(join(temporary, "corpus.dot"), "utf8"),
-					/digraph/,
-				);
-				assert.match(
-					readFileSync(join(temporary, "corpus.tsv"), "utf8"),
-					/^kind\tid\tlabel/,
-				);
-				const input = preparePdf(graphSvg, width, height);
-				const output = spawnSync(
-					executable,
-					[
-						join(temporary, "input.svg"),
-						join(temporary, "input.html"),
-						join(temporary, "png.js"),
-						String(input.width),
-						String(input.height),
-						pdf,
-						png,
-					],
-					{ encoding: "utf8", timeout: 40000 },
-				);
-				assert.equal(
-					output.status,
-					0,
-					`${relative}: ${output.stderr}\n${output.stdout}`,
-				);
-				const result = JSON.parse(output.stdout.trim().split("\n").at(-1));
+				assert.match(sources.tsv, /^kind\tid\tlabel/);
+				const result = probeExport(graphSvg, width, height);
 				assert.equal(result.pdfPages, 1);
 				assert.equal(result.pdfWidth, Math.ceil(width * 0.75));
 				assert.equal(result.pdfHeight, Math.ceil(height * 0.75));

@@ -44,6 +44,7 @@ mod tests {
         let gate = ExitGate::default();
         assert!(!gate.take_approval());
         let first = gate.request().unwrap();
+        assert_eq!(gate.pending().as_ref(), Some(&first));
         assert_eq!(gate.request().unwrap(), first);
         gate.finish(&first, false).unwrap();
         assert!(!gate.take_approval());
@@ -58,6 +59,7 @@ mod tests {
         gate.finish(&first, false).unwrap();
         let second = gate.request().unwrap();
         assert!(gate.finish(&first, true).is_err());
+        assert_eq!(gate.pending().as_ref(), Some(&second));
         assert!(!gate.take_approval());
         gate.finish(&second, true).unwrap();
         assert!(gate.finish(&second, true).is_err());

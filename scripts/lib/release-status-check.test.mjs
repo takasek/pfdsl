@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import {
+	commitEverything,
+	makeGitRepository,
+} from "./git-test-repository.test-helper.mjs";
 import {
 	compareVersions,
 	formatDistributionReviewStatus,
@@ -11,131 +17,86 @@ import {
 	needsAction,
 	readPluginBundleStatus,
 } from "./release-status-check.mjs";
+import { git } from "./run-exec.mjs";
 
 describe("compareVersions", () => {
-	it("equal when versions match", () => {
+	it("orders numeric version components from major to patch", () => {
 		assert.equal(compareVersions("1.2.3", "1.2.3"), "equal");
-		assert.equal(compareVersions("0.0.6", "0.0.6"), "equal");
-	});
-
-	it("local-ahead when local > published (patch)", () => {
-		assert.equal(compareVersions("1.2.4", "1.2.3"), "local-ahead");
-	});
-
-	it("local-ahead when local > published (minor)", () => {
-		assert.equal(compareVersions("1.3.0", "1.2.9"), "local-ahead");
-	});
-
-	it("local-ahead when local > published (major)", () => {
-		assert.equal(compareVersions("2.0.0", "1.9.9"), "local-ahead");
-	});
-
-	it("published-ahead when published > local", () => {
-		assert.equal(compareVersions("1.2.3", "1.2.4"), "published-ahead");
+		for (const [older, newer] of [
+			["1.2.9", "1.2.10"],
+			["1.9.12", "1.10.1"],
+			["9.12.0", "10.0.0"],
+		]) {
+			assert.equal(compareVersions(older, newer), "published-ahead");
+			assert.equal(compareVersions(newer, older), "local-ahead");
+		}
 	});
 });
 
 describe("formatResults", () => {
-	it("shows up-to-date for equal versions", () => {
+	it("reports the local and published versions and verdict on each package's own row", () => {
 		const results = [
 			{
 				name: "@pfdsl/cli",
 				registry: "npm",
-				localVersion: "0.0.6",
-				publishedVersion: "0.0.6",
-				status: "equal",
-			},
-		];
-		const out = formatResults(results);
-		assert.match(out, /@pfdsl\/cli/);
-		assert.match(out, /0\.0\.6/);
-		assert.match(out, /up-to-date/);
-	});
-
-	it("shows behind for local-ahead", () => {
-		const results = [
-			{
-				name: "@pfdsl/cli",
-				registry: "npm",
-				localVersion: "0.0.7",
-				publishedVersion: "0.0.6",
+				localVersion: "1.0.3",
+				publishedVersion: "1.0.2",
 				status: "local-ahead",
 			},
-		];
-		const out = formatResults(results);
-		assert.match(out, /behind/);
-		assert.match(out, /0\.0\.7/);
-		assert.match(out, /0\.0\.6/);
-	});
-
-	it("shows error for error status", () => {
-		const results = [
 			{
 				name: "takasek.pfdsl",
 				registry: "vscode-marketplace",
-				localVersion: "0.0.10",
+				localVersion: "2.0.1",
+				publishedVersion: "2.0.4",
+				status: "published-ahead",
+			},
+		];
+		const rows = formatResults(results).split("\n");
+		assert.equal(rows.length, 2);
+		assert.match(
+			rows[0],
+			/@pfdsl\/cli\s+local=1\.0\.3\s+npm=1\.0\.2\s+! behind\b/,
+		);
+		assert.match(
+			rows[1],
+			/takasek\.pfdsl\s+local=2\.0\.1\s+vscode-marketplace=2\.0\.4\s+! published-ahead\b/,
+		);
+		assert.equal(rows[0].indexOf("local="), rows[1].indexOf("local="));
+	});
+
+	it("marks a failed lookup and identifies the registry failure", () => {
+		const out = formatResults([
+			{
+				name: "@pfdsl/cli",
+				registry: "npm",
+				localVersion: "1.0.0",
 				publishedVersion: "error: fetch failed",
 				status: "error",
 			},
-		];
-		const out = formatResults(results);
-		assert.match(out, /error/);
+		]);
+		assert.match(out, /npm=error: fetch failed\s+! error\b/);
 	});
 
-	it("aligns multiple results", () => {
-		const results = [
-			{
-				name: "@pfdsl/cli",
-				registry: "npm",
-				localVersion: "0.0.6",
-				publishedVersion: "0.0.6",
-				status: "equal",
-			},
-			{
-				name: "takasek.pfdsl",
-				registry: "vscode-marketplace",
-				localVersion: "0.0.11",
-				publishedVersion: "0.0.10",
-				status: "local-ahead",
-			},
-		];
-		const out = formatResults(results);
-		assert.match(out, /@pfdsl\/cli/);
-		assert.match(out, /takasek\.pfdsl/);
-		assert.match(out, /up-to-date/);
-		assert.match(out, /behind/);
-	});
-
-	it("shows commits-ahead warning when version is equal but commits exist", () => {
-		const results = [
-			{
-				name: "@pfdsl/cli",
-				registry: "npm",
-				localVersion: "0.0.7",
-				publishedVersion: "0.0.7",
-				status: "equal",
-				commitsAhead: 2,
-			},
-		];
-		const out = formatResults(results);
-		assert.match(out, /commits-ahead/);
-		assert.match(out, /2 commit/);
-		assert.match(out, /needs version bump/);
-	});
-
-	it("shows up-to-date when version is equal and no commits ahead", () => {
-		const results = [
-			{
-				name: "@pfdsl/cli",
-				registry: "npm",
-				localVersion: "0.0.7",
-				publishedVersion: "0.0.7",
-				status: "equal",
-				commitsAhead: 0,
-			},
-		];
-		const out = formatResults(results);
-		assert.match(out, /up-to-date/);
+	it("identifies unpublished commits even when the version matches", () => {
+		const current = {
+			name: "@pfdsl/cli",
+			registry: "npm",
+			localVersion: "1.0.0",
+			publishedVersion: "1.0.0",
+			status: "equal",
+		};
+		assert.match(
+			formatResults([current]),
+			/@pfdsl\/cli\s+local=1\.0\.0\s+npm=1\.0\.0\s+✓ up-to-date/,
+		);
+		assert.match(
+			formatResults([{ ...current, commitsAhead: 0 }]),
+			/up-to-date/,
+		);
+		assert.match(
+			formatResults([{ ...current, commitsAhead: 2 }]),
+			/commits-ahead.*2 commit.*needs version bump/,
+		);
 	});
 });
 
@@ -167,32 +128,38 @@ describe("formatPluginBundleStatus", () => {
 });
 
 describe("readPluginBundleStatus", () => {
-	it("compares both distributed output roots at tag and HEAD endpoints", () => {
-		const result = readPluginBundleStatus((args) => {
-			assert.deepEqual(args, [
-				"diff",
-				"--name-only",
-				"-z",
-				"v0.1.0",
-				"HEAD",
-				"--",
-				"plugin/pfdsl",
-				"plugin/pfdsl-codex",
-			]);
-			return "plugin/pfdsl/hooks/new.mjs\0plugin/pfdsl-codex/skills/pfd-grill/SKILL.md\0";
-		}, "v0.1.0");
-		assert.equal(result.changedFiles, 2);
-	});
-	it("treats identical endpoints as current even if intervening commits changed and reverted files", () => {
-		assert.equal(readPluginBundleStatus(() => "", "v0.1.0").changedFiles, 0);
-	});
-	it("preserves missing-tag and Git failures as unknown", () => {
+	it("counts changes to both committed plugin trees since the tag and ignores reverted changes", (t) => {
+		const root = makeGitRepository({ prefix: "release-plugin-status-" });
+		t.after(() => rmSync(root, { recursive: true, force: true }));
+		const runGit = (args) => git(args, { cwd: root });
+		for (const dir of ["plugin/pfdsl", "plugin/pfdsl-codex"])
+			mkdirSync(join(root, dir), { recursive: true });
+		const paths = ["plugin/pfdsl/command.md", "plugin/pfdsl-codex/command.md"];
+		for (const path of paths) writeFileSync(join(root, path), "released");
+		commitEverything(root);
+		runGit(["tag", "v0.1.0"]);
+
+		for (const path of paths) writeFileSync(join(root, path), "changed");
+		writeFileSync(join(root, "notes.md"), "outside the plugin");
+		commitEverything(root);
+		runGit(["tag", "vscode-v0.2.0"]);
+		assert.equal(readPluginBundleStatus(runGit, "v0.1.0").changedFiles, 2);
 		assert.equal(
-			readPluginBundleStatus(() => {
-				throw new Error("must not run");
-			}, null).changedFiles,
-			null,
+			readPluginBundleStatus(runGit, "vscode-v0.2.0").changedFiles,
+			0,
 		);
+
+		for (const path of paths) writeFileSync(join(root, path), "released");
+		commitEverything(root);
+		writeFileSync(join(root, paths[0]), "uncommitted local edit");
+		assert.equal(readPluginBundleStatus(runGit, "v0.1.0").changedFiles, 0);
+	});
+	it("preserves missing-tag and Git failures as unknown", (t) => {
+		const withoutTag = t.mock.fn(() => {
+			throw new Error("must not run");
+		});
+		assert.equal(readPluginBundleStatus(withoutTag, null).changedFiles, null);
+		assert.equal(withoutTag.mock.callCount(), 0);
 		const result = readPluginBundleStatus(() => {
 			throw new Error("bad ref");
 		}, "v0.1.0");
@@ -284,116 +251,43 @@ describe("formatFullReviewStatus", () => {
 });
 
 describe("needsAction", () => {
-	it("is true when a normalized release gate is not current", () => {
-		assert.equal(
-			needsAction({
-				results: [],
-				pluginChangedFiles: 0,
-				gates: [
-					{
-						id: "distribution-review",
-						ok: false,
-						lines: ["The distributed prompts have changed since review."],
-					},
-				],
-			}),
-			true,
-		);
-	});
-
-	it("is true when a normalized release gate omits its verdict", () => {
-		assert.equal(
-			needsAction({
-				results: [],
-				pluginChangedFiles: 0,
-				gates: [{ id: "future-gate", lines: ["missing verdict"] }],
-			}),
-			true,
-		);
-	});
-
+	const currentPackage = { status: "equal", commitsAhead: 0 };
+	const currentGate = { ok: true };
 	const current = {
-		results: [
-			{ name: "@pfdsl/cli", status: "equal", commitsAhead: 0 },
-			{ name: "@pfdsl/core", status: "equal", commitsAhead: 0 },
-		],
+		results: [currentPackage],
 		pluginChangedFiles: 0,
-		gates: [
-			{ id: "distribution-review", ok: true, lines: [] },
-			{ id: "spec-history", ok: true, lines: [] },
-		],
+		gates: [currentGate],
 	};
 
-	it("is false when every gate reads current", () => {
+	it("is false when all release checks are current", () => {
 		assert.equal(needsAction(current), false);
 	});
 
-	it("is true when a package version is unpublished", () => {
-		assert.equal(
-			needsAction({
-				...current,
-				results: [{ name: "@pfdsl/cli", status: "local-ahead" }],
-			}),
-			true,
-		);
+	it("reports pending work in any package", () => {
+		for (const pending of [
+			{ status: "local-ahead" },
+			{ status: "error" },
+			{ status: "equal", commitsAhead: 2 },
+		]) {
+			assert.equal(
+				needsAction({ ...current, results: [currentPackage, pending] }),
+				true,
+				JSON.stringify(pending),
+			);
+		}
 	});
 
-	it("is true when a published version could not be read", () => {
-		assert.equal(
-			needsAction({
-				...current,
-				results: [{ name: "@pfdsl/cli", status: "error" }],
-			}),
-			true,
-		);
+	it("reports a failed or undecided gate after a successful one", () => {
+		for (const gate of [{ ok: false }, {}])
+			assert.equal(
+				needsAction({ ...current, gates: [currentGate, gate] }),
+				true,
+				JSON.stringify(gate),
+			);
 	});
 
-	it("is true when commits landed since the published version", () => {
-		assert.equal(
-			needsAction({
-				...current,
-				results: [{ name: "@pfdsl/cli", status: "equal", commitsAhead: 3 }],
-			}),
-			true,
-		);
-	});
-
-	it("is true when plugin output moved since the last release tag or comparison is unknown", () => {
+	it("reports changed plugins and unknown plugin status", () => {
 		assert.equal(needsAction({ ...current, pluginChangedFiles: 2 }), true);
 		assert.equal(needsAction({ ...current, pluginChangedFiles: null }), true);
-	});
-
-	it("is true when bundled prompts are past their last review", () => {
-		// `make release` refuses here (check-distribution-review.mjs), and this
-		// gate runs nowhere else — CI is not wired to it.
-		assert.equal(
-			needsAction({
-				...current,
-				gates: [{ id: "distribution-review", ok: false, lines: [] }],
-			}),
-			true,
-		);
-	});
-
-	it("is true when the review record could not be read at all", () => {
-		// unreviewedCount is undefined there; reading that as zero would say
-		// current where the release gate refuses.
-		assert.equal(
-			needsAction({
-				...current,
-				gates: [{ id: "distribution-review", ok: false, lines: [] }],
-			}),
-			true,
-		);
-	});
-
-	it("is true when spec-history does not document the current spec version", () => {
-		assert.equal(
-			needsAction({
-				...current,
-				gates: [{ id: "spec-history", ok: false, lines: [] }],
-			}),
-			true,
-		);
 	});
 });

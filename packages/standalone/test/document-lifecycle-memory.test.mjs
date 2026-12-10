@@ -1,7 +1,7 @@
 // What the lifecycle must remember across steps: a confirmation's lifetime, a
 // failed read, stale notices after a failed save, a target that moved, and
 // targets related by binding. Invariants are in helpers/lifecycle-invariants.mjs.
-import { cell, guardKnownRed } from "./helpers/known-red.mjs";
+import { cell } from "./helpers/invariant-case.mjs";
 import {
 	createHarness,
 	FakeNative,
@@ -581,8 +581,6 @@ cell(
 			if ((await host.finish()).length) violate("harness", "leaked IPC");
 		}),
 );
-
-guardKnownRed();
 
 cell(
 	"oracle | rejected missing selection does not acknowledge a new capability",

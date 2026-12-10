@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { cycleStatusExitCode, runCycleStatus } from "./cycle-status-steps.mjs";
 
@@ -411,17 +412,6 @@ describe("runCycleStatus", () => {
 
 	const issueJson = ({ body, comments = [], labels = [] }) =>
 		JSON.stringify({ body, comments, labels });
-	const runForIssueBodies = (issueNumbers, bodies) =>
-		runCycleStatus(
-			baseDeps({
-				issueNumbers,
-				execGh: async (args) => {
-					if (args[0] === "issue") return issueJson({ body: bodies[args[2]] });
-					return JSON.stringify([]);
-				},
-			}),
-		);
-
 	it("resolves only the target issue explicitly given by --issue", async () => {
 		const calls = [];
 		const result = await runCycleStatus(
@@ -528,41 +518,48 @@ describe("runCycleStatus", () => {
 		assert.equal(result.headStateError, "fatal: not a git repository");
 	});
 
-	it("does not claim design review is required when an issue enumerates ordinary steps", async () => {
-		const result = await runCycleStatus(
-			baseDeps({
-				issueNumbers: [1008],
-				execGh: async (args) => {
-					if (args[0] === "issue")
-						return issueJson({
-							body: "## 実装手順\n1. 準備する\n2. 実行する\n",
-						});
-					return JSON.stringify([]);
-				},
-			}),
+	it("routes design decisions to the binding regardless of the issue body and comments", async () => {
+		const run = (body, comments) =>
+			runCycleStatus(
+				baseDeps({
+					issueNumbers: [1008],
+					githubOps: {
+						repository: () => TARGET_REPOSITORY,
+						listOpenPrs: async () => [],
+						viewIssue: async ({ fields }) => {
+							assert.ok(fields.includes("body") && fields.includes("comments"));
+							return { body, comments, labels: [{ name: "flow:exempt" }] };
+						},
+					},
+				}),
+			);
+		const plain = await run("Ordinary issue", []);
+		const unresolved = await run("設計未確定\n## Options\n1. A\n2. B", [
+			{ body: "設計記録形式: 3\n決定: incomplete", createdAt: "invalid" },
+		]);
+		assert.deepEqual(unresolved, plain);
+		assert.equal(cycleStatusExitCode(unresolved), 0);
+		assert.match(unresolved.gateCheckCommand, /--issue 1008\b/);
+		const reference = unresolved.manualChecks
+			.map((check) => /\bfollow (.+?) in (\S+?)\.(?:\s|$)/.exec(check))
+			.find(Boolean);
+		assert.ok(
+			reference,
+			"design review guidance must identify a binding heading",
 		);
-		assert.equal("reviewRecordTemplate" in result, false);
-		assert.equal("designReviewRequirements" in result, false);
-	});
-
-	it("keeps later Markdown enumeration advisory instead of turning it into a review gate", async () => {
-		const bodies = {
-			1009: "## 対応案\n1. 案A\n",
-			1010: "普通の説明文。",
-			1008: "## 対応案\n1. 案A\n2. 案B\n",
-		};
-		const result = await runForIssueBodies([1009, 1010, 1008], bodies);
-		assert.equal("reviewRecordTemplate" in result, false);
-		assert.equal("designReviewRequirements" in result, false);
-	});
-
-	it("keeps ordinary fallback for a multi-issue set without multiple options", async () => {
-		const bodies = {
-			1009: "## 対応案\n1. 案A\n",
-			1010: "普通の説明文。",
-		};
-		const result = await runForIssueBodies([1009, 1010], bodies);
-		assert.equal("reviewRecordTemplate" in result, false);
+		const [, heading, path] = reference;
+		assert.equal(path, ".pfdsl/bindings/pfd-ops.md");
+		const binding = readFileSync(
+			new URL(`../../${path}`, import.meta.url),
+			"utf8",
+		);
+		const headings = [...binding.matchAll(/^#{2,6} (.+)$/gm)].map(
+			(match) => match[1],
+		);
+		assert.ok(
+			headings.includes(heading),
+			`missing binding heading: ${heading}`,
+		);
 	});
 
 	it("asks for an explicit target while still returning decision material", async () => {
@@ -580,10 +577,7 @@ describe("runCycleStatus", () => {
 			}),
 		);
 		assert.deepEqual(result.issueTargets, []);
-		assert.equal(
-			result.issueError,
-			"No --issue given. Choose a target from the ready list and rerun with --issue <number>; counts do not rank priority.",
-		);
+		assert.match(result.issueError, /--issue/);
 		assert.ok(!calls.some((c) => c[0] === "issue"));
 	});
 

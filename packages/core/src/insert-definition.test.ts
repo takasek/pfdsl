@@ -62,7 +62,6 @@ describe("insertDefinition", () => {
 	])("safely refuses an unsupported section: %s", (yaml) => {
 		const src = `---\n${yaml}\n---\na >> p -> b\n`;
 		for (const fields of [{}, { location: "build.ts" }]) {
-			expect(() => insertDefinition(src, "process", "p", fields)).not.toThrow();
 			expect(insertDefinition(src, "process", "p", fields)).toEqual({
 				output: "",
 				inserted: false,
@@ -195,11 +194,12 @@ a >> p -> b
 		expect(output).toContain("  b: {}");
 	});
 
-	it("does not throw when the fences are well-formed but the YAML content is invalid (FM002)", () => {
-		const src = "---\n: bad: yaml\n---\na >> p -> b\n";
-		expect(() => insertDefinition(src, "artifact", "b")).not.toThrow();
-		const { inserted } = insertDefinition(src, "artifact", "b");
-		expect(inserted).toBe(false);
+	it("returns no replacement for malformed YAML (FM002)", () => {
+		const src = "---\n: bad: yaml\n---\na >> P -> b\n";
+		expect(insertDefinition(src, "artifact", "b")).toEqual({
+			output: "",
+			inserted: false,
+		});
 	});
 
 	// The block returned here is spliced into the caller's document, so it has

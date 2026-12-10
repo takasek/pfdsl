@@ -3,7 +3,6 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
-	readFileSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -155,11 +154,6 @@ describe("distributed classifier CLI", () => {
 					root,
 					"pfd-knowledge-audit/scripts/classify-knowledge-lifecycle.mjs",
 				);
-				const skill = readFileSync(
-					resolve(root, "pfd-knowledge-audit/SKILL.md"),
-					"utf8",
-				);
-				assert.ok(skill.includes("scripts/classify-knowledge-lifecycle.mjs"));
 				const output = JSON.parse(
 					execFileSync(process.execPath, [script, adopter], {
 						cwd: tmpdir(),

@@ -1,70 +1,76 @@
-// Guards against a test file that exists but is never run. `node --test` takes
-// explicit glob arguments (passing a bare directory makes it try to load the
-// directory as a module rather than recurse into it), so a test file dropped
-// outside the enumerated globs is silently skipped: it passes locally when
-// invoked by hand and never runs in CI. That is how a top-level scripts/
-// test file's own shell-injection guard once sat unrun.
+import { posix } from "node:path";
+import { fileURLToPath } from "node:url";
+import { run } from "./run-exec.mjs";
+import { shellParserPath } from "./shell-parser-tool.mjs";
 
-import { matchesGlob as nodeMatchesGlob, posix } from "node:path";
+const parser = shellParserPath(
+	fileURLToPath(new URL("../../", import.meta.url)),
+);
 
-const NODE_TEST_LINE_RE = /node\s+--test\s+(.*)$/gm;
-const QUOTED_ARG_RE = /"([^"]+)"/g;
-
-/**
- * Collect the quoted glob arguments of every `node --test` invocation in a
- * Makefile recipe or workflow step. Unquoted arguments are expanded by the
- * shell before node sees them and carry no glob, so they are ignored.
- * @param {string} source
- * @returns {string[]}
- */
-export function extractTestGlobs(source) {
-	const globs = [];
-	for (const line of source.matchAll(NODE_TEST_LINE_RE)) {
-		for (const arg of line[1].matchAll(QUOTED_ARG_RE)) {
-			globs.push(arg[1]);
-		}
-	}
-	return globs;
+function literal(word) {
+	const [part] = word.Parts;
+	if (word.Parts.length !== 1) return undefined;
+	if (part.Type === "Lit" || part.Type === "SglQuoted") return part.Value;
+	if (
+		part.Type === "DblQuoted" &&
+		part.Parts?.length === 1 &&
+		part.Parts[0].Type === "Lit"
+	)
+		return part.Parts[0].Value;
 }
 
-/** Include package-local Node test globs only when this entrypoint runs them. */
-export function extractEntrypointTestGlobs(commands, workspacePackages) {
-	return commands.flatMap((command) =>
-		command.trim() === "pnpm -r test"
-			? workspacePackages.flatMap(({ path, testScript }) =>
-					extractTestGlobs(testScript).map((glob) => posix.join(path, glob)),
-				)
-			: extractTestGlobs(command),
+// Count direct runner commands, not quoted examples, conditional bodies or
+// failures swallowed by another command. Preserve each Node process separately.
+function directCommands(script) {
+	if (!/\b(?:node|pnpm)\b/.test(script)) return [];
+	const { Stmts = [] } = JSON.parse(
+		run(parser, ["--to-json", "--language-dialect=bash"], { input: script }),
+	);
+	const commands = [];
+	for (const { Cmd, Negated, Background } of Stmts) {
+		if (Cmd?.Type !== "CallExpr" || Negated || Background) continue;
+		const words = (Cmd.Args ?? []).map(literal);
+		if (words[0] === "exit" || words[0] === "exec") break;
+		commands.push(words);
+	}
+	return commands;
+}
+
+function nodeTestRuns(commands, directory = "") {
+	return commands.flatMap(([program, flag, ...paths]) =>
+		program === "node" &&
+		flag === "--test" &&
+		paths.length &&
+		paths.every((path) => path && !path.startsWith("-"))
+			? [paths.map((path) => posix.join(directory, path))]
+			: [],
 	);
 }
 
-/**
- * Match a repo-relative path against a single glob, with the same semantics
- * `node --test` uses to resolve its glob arguments. Delegates to `node:path`'s
- * `matchesGlob` instead of translating the glob to a regex by hand — the
- * hand-rolled version mapped every `*` to `[^/]*`, so it read a doubled `*` as
- * a plain one and reported a recursive glob argument as unable to reach
- * anything nested (#582). Agreement with what `node --test` actually collects
- * was checked against `fs.globSync` over the repo's tracked test files; the
- * `matchesGlob` cases below pin the semantics this check depends on.
- * Metacharacters other than the star — `?`, character classes, brace
- * alternation — are now interpreted as glob too, where the hand-rolled version
- * escaped them into literals. No glob written in the Makefile or the workflow
- * uses any of them today.
- * @param {string} path
- * @param {string} glob
- * @returns {boolean}
- */
-export function matchesGlob(path, glob) {
-	return nodeMatchesGlob(path, glob);
+export function entrypointTestRuns(scripts, workspacePackages) {
+	return scripts
+		.flatMap(directCommands)
+		.flatMap((words) =>
+			words.length === 3 &&
+			words[0] === "pnpm" &&
+			words[1] === "-r" &&
+			words[2] === "test"
+				? workspacePackages.flatMap(({ path, testScript }) =>
+						nodeTestRuns(directCommands(testScript), path),
+					)
+				: nodeTestRuns([words]),
+		);
 }
 
-/**
- * The files that no glob reaches — i.e. the tests that are never executed.
- * @param {string[]} files - repo-relative paths
- * @param {string[]} globs
- * @returns {string[]}
- */
-export function findUnrunTestFiles(files, globs) {
-	return files.filter((file) => !globs.some((glob) => matchesGlob(file, glob)));
+export function requiredWorkflowCommands(steps) {
+	return steps
+		.filter(
+			(step) =>
+				(step.if === undefined ||
+					step.if === true ||
+					step.if === "success()") &&
+				!step["continue-on-error"] &&
+				step.run,
+		)
+		.map((step) => step.run);
 }

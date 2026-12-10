@@ -225,10 +225,10 @@ it.each([
 });
 
 it.each([
-	"a >> p",
-	"a >> p\r\n",
-	"---\nprocess: {p: {label: P}}\n---\n",
-])("describes an exact edit for EOF and definition-only insertion: %j", (source) => {
+	["a >> p", 2],
+	["a >> p\r\n", 2],
+	["---\nprocess: {p: {label: P}}\n---\n", 4],
+] as const)("describes an exact edit for EOF and definition-only insertion: %j", (source, line) => {
 	const result = applyPreviewEdit(source, {
 		type: "addConnector",
 		source,
@@ -237,10 +237,15 @@ it.each([
 		otherId: "new_result",
 	});
 	if (!result.ok) throw new Error(result.message);
-	expect(result.edit).toBeDefined();
 	const { startOffset, endOffset, text } = result.edit;
-	expect(source.slice(0, startOffset) + text + source.slice(endOffset)).toBe(
-		result.source,
-	);
-	expect(result.selection).toBeDefined();
+	const edited = source.slice(0, startOffset) + text + source.slice(endOffset);
+	const edge = "p -> new_result";
+	expect(edited.split(/\r?\n/)[line - 1]).toBe(edge);
+	const caret = {
+		line,
+		column: edge.length + 1,
+		offset: edited.indexOf(edge) + edge.length,
+	};
+	expect(result.source).toBe(edited);
+	expect(result.selection).toEqual({ start: caret, end: caret });
 });

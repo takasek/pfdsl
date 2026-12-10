@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
 	cpSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -15,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { copyTrackedFiles } from "./lib/fixtures/copy-tracked-files.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -26,40 +28,24 @@ describe("generator recovery diagnostics", () => {
 		it(`preserves recovery data and reports it on failure and retry through ${entrypoint}`, () => {
 			const root = mkdtempSync(join(tmpdir(), "pfdsl-recovery-cli-"));
 			try {
-				const paths = execFileSync(
-					"git",
-					[
-						"ls-files",
-						"-z",
-						"--",
-						"scripts",
-						".claude",
-						".pfdsl",
-						"hooks",
-						"generated",
-						"plugin",
-						".claude-plugin",
-						"docs",
-						".github",
-						".gitignore",
-						"AGENTS.md",
-						"CLAUDE.md",
-						".agents",
-						".codex",
-						"package.json",
-						"packages",
-					],
-					{ cwd: repo, encoding: "utf8", maxBuffer: 128 * 1024 * 1024 },
-				)
-					.split("\0")
-					.filter(Boolean);
-				for (const path of new Set(paths)) {
-					mkdirSync(dirname(join(root, path)), { recursive: true });
-					cpSync(join(repo, path), join(root, path), {
-						recursive: true,
-						verbatimSymlinks: true,
-					});
-				}
+				copyTrackedFiles(repo, root, [
+					"scripts",
+					".claude",
+					".pfdsl",
+					"hooks",
+					"generated",
+					"plugin",
+					".claude-plugin",
+					"docs",
+					".github",
+					".gitignore",
+					"AGENTS.md",
+					"CLAUDE.md",
+					".agents",
+					".codex",
+					"package.json",
+					"packages",
+				]);
 				cpSync(join(repo, "scripts"), join(root, "scripts"), {
 					recursive: true,
 				});
@@ -68,7 +54,11 @@ describe("generator recovery diagnostics", () => {
 					join(repo, "packages/core/node_modules"),
 					join(root, "packages/core/node_modules"),
 				);
-				if (!existsSync(join(root, ".claude/skills/pfdsl")))
+				if (
+					!lstatSync(join(root, ".claude/skills/pfdsl"), {
+						throwIfNoEntry: false,
+					})
+				)
 					symlinkSync(
 						"../../generated/skills/pfdsl",
 						join(root, ".claude/skills/pfdsl"),

@@ -1,15 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import {
-	afterAll,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-	vi,
-} from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockPage = {
 	setViewport: vi.fn(),
@@ -30,8 +19,7 @@ vi.mock("puppeteer", () => ({
 
 import { run } from "./index.js";
 
-let dir: string;
-const valid = "req >> design -> spec\nspec >> impl -> code\n";
+const valid = { readStdin: () => "req >> design -> spec\n" };
 const pdfBytes = Buffer.from("%PDF-1.4 fake");
 const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
 
@@ -45,44 +33,30 @@ beforeEach(() => {
 	mockBrowser.close.mockReset().mockResolvedValue(undefined);
 });
 
-beforeAll(() => {
-	dir = mkdtempSync(join(tmpdir(), "pfdsl-pdf-"));
-	writeFileSync(join(dir, "valid.pfdsl"), valid);
-});
-
-afterAll(() => {
-	rmSync(dir, { recursive: true, force: true });
-});
-
-describe("graph with puppeteer", () => {
-	it("format=pdf returns binary output", async () => {
-		const r = await run([
-			"render",
-			join(dir, "valid.pfdsl"),
-			"--format",
-			"pdf",
-		]);
-		expect(r.exitCode).toBe(0);
-		expect(r.binaryOutput).toEqual(pdfBytes);
-		expect(r.stdout).toBe("");
-		expect(mockPage.pdf).toHaveBeenCalledOnce();
-		expect(mockPage.screenshot).not.toHaveBeenCalled();
-		expect(mockBrowser.close).toHaveBeenCalledOnce();
-	});
-
-	it("format=png returns binary output", async () => {
-		const r = await run([
-			"render",
-			join(dir, "valid.pfdsl"),
-			"--format",
-			"png",
-		]);
-		expect(r.exitCode).toBe(0);
-		expect(r.binaryOutput).toEqual(pngBytes);
-		expect(r.stdout).toBe("");
-		expect(mockPage.screenshot).toHaveBeenCalledOnce();
-		expect(mockPage.screenshot).toHaveBeenCalledWith({ type: "png" });
-		expect(mockPage.pdf).not.toHaveBeenCalled();
+describe("binary diagram exports", () => {
+	it.each([
+		["pdf", "packing", pdfBytes],
+		["png", "printing", pngBytes],
+	] as const)("renders the requested diagram before returning %s bytes", async (format, node, bytes) => {
+		const capture = format === "pdf" ? mockPage.pdf : mockPage.screenshot;
+		let printedPage: string | undefined;
+		capture.mockImplementationOnce(async () => {
+			printedPage = mockPage.setContent.mock.lastCall?.[0];
+			return bytes;
+		});
+		const result = await run(["render", "-", "--format", format], {
+			readStdin: () => `order >> ${node} -> receipt\n`,
+		});
+		expect(result.exitCode).toBe(0);
+		expect(result.binaryOutput).toEqual(bytes);
+		expect(result.stdout).toBe("");
+		expect(printedPage).toContain(`>${node}</text>`);
+		expect(capture).toHaveBeenCalledOnce();
+		expect(
+			format === "pdf" ? mockPage.screenshot : mockPage.pdf,
+		).not.toHaveBeenCalled();
+		if (format === "png")
+			expect(mockPage.screenshot).toHaveBeenCalledWith({ type: "png" });
 		expect(mockBrowser.close).toHaveBeenCalledOnce();
 	});
 
@@ -92,12 +66,7 @@ describe("graph with puppeteer", () => {
 	] as const)("closes the browser after a %s render failure", async (format) => {
 		const render = format === "pdf" ? mockPage.pdf : mockPage.screenshot;
 		render.mockRejectedValueOnce(new Error("render exploded"));
-		const r = await run([
-			"render",
-			join(dir, "valid.pfdsl"),
-			"--format",
-			format,
-		]);
+		const r = await run(["render", "-", "--format", format], valid);
 		expect(r.exitCode).toBe(1);
 		expect(r.stderr).toContain("render exploded");
 		expect(r.binaryOutput).toBeUndefined();
@@ -107,14 +76,14 @@ describe("graph with puppeteer", () => {
 	it("preserves the render failure when closing also fails, then recovers on the next call", async () => {
 		mockPage.pdf.mockRejectedValueOnce(new Error("render exploded"));
 		mockBrowser.close.mockRejectedValueOnce(new Error("close exploded"));
-		const argv = ["render", join(dir, "valid.pfdsl"), "--format", "pdf"];
-		const failed = await run(argv);
+		const argv = ["render", "-", "--format", "pdf"];
+		const failed = await run(argv, valid);
 		expect(failed.exitCode).toBe(1);
 		expect(failed.stderr).toContain("render exploded");
 		expect(failed.stderr).not.toContain("close exploded");
 		expect(mockBrowser.close).toHaveBeenCalledOnce();
 
-		const recovered = await run(argv);
+		const recovered = await run(argv, valid);
 		expect(recovered.exitCode).toBe(0);
 		expect(recovered.binaryOutput).toEqual(pdfBytes);
 		expect(mockBrowser.close).toHaveBeenCalledTimes(2);

@@ -1,4 +1,4 @@
-// Run explicitly after build. This checks Chromium geometry, not native WebKit acceptance.
+// Run after build to check Chromium geometry and editor interactions.
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -156,14 +156,26 @@ try {
 	await page.locator(".reference-comparison").waitFor();
 	for (const width of [1180, 898]) {
 		await page.setViewportSize({ width, height: 812 });
-		for (const ratio of [0.5, 0.7, 0.9]) {
-			await page.evaluate(
-				(ratio) =>
-					document
-						.querySelector(".document")
-						.style.setProperty("--source-ratio", ratio),
-				ratio,
-			);
+		for (const ratio of [0.1, 0.5, 0.7, 0.9]) {
+			const panes = await page
+				.locator(".document")
+				.evaluate((workspace, ratio) => {
+					workspace.style.setProperty("--source-ratio", ratio);
+					const bounds = (selector) =>
+						workspace.querySelector(selector).getBoundingClientRect();
+					return {
+						editor: bounds(".editor").width,
+						divider: bounds(".workspace-divider").width,
+						preview: bounds(".preview-column").width,
+						overflow:
+							bounds(".preview-column").right -
+							workspace.getBoundingClientRect().right,
+					};
+				}, ratio);
+			assert.equal(panes.divider, 6);
+			if (ratio === 0.1) assert.equal(panes.editor, 440);
+			if (ratio === 0.9) assert.equal(panes.preview, 260);
+			assert.ok(panes.overflow <= 1, "both panes fit the workspace");
 			const diff = await page.locator("#diff-panel").boundingBox();
 			const banner = await page.locator(".reference-comparison").boundingBox();
 			assert.ok(
@@ -200,7 +212,7 @@ try {
 		}
 	}
 	console.log(
-		"PASS comparison and normalized edges geometry at 1180/898px, 50/70/90% source",
+		"PASS pane limits, comparison and normalized edges geometry at 1180/898px, 10/50/70/90% source",
 	);
 	await page.evaluate(() => {
 		window.usabilityTab.setSource(

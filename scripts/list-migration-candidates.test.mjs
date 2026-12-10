@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { DISTRIBUTION_ROOTS } from "./lib/distribution-roots.mjs";
 import { git, tryRun, withoutGitTargetEnvironment } from "./lib/run-exec.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -95,11 +96,16 @@ describe("list-migration-candidates in a dependency-free Git fixture", () => {
 		fixtureGit(["tag", "fixture-start"]);
 		fixtureGit(["branch", "fixture-side"]);
 
-		// Author the expected set from the scenario, not the production paths or
-		// Git argument builder. Ordinary subjects must qualify too.
+		// Published plugins and any newly declared distribution root must qualify.
+		const roots = new Set([
+			"plugin/pfdsl",
+			"plugin/pfdsl-codex",
+			...DISTRIBUTION_ROOTS,
+		]);
 		expected = [
-			commit("fix: Claude prompt", ["plugin/pfdsl/skills/demo/SKILL.md"]),
-			commit("fix: Codex hook", ["plugin/pfdsl-codex/hooks/demo.mjs"]),
+			...Array.from(roots, (root) =>
+				commit(`fix: update ${root}`, [`${root}/demo.md`]),
+			),
 			commit("feat!: package change", ["packages/cli/src/demo.ts"]),
 			commit("docs: specification", ["docs/spec/demo.md"]),
 			commit("fix: mixed paths", ["plugin/pfdsl/mixed.md", "docs/mixed.md"]),

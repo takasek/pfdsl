@@ -5,7 +5,7 @@
 // target with expected=null is created exclusively).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cell, guardKnownRed } from "./helpers/known-red.mjs";
+import { cell } from "./helpers/invariant-case.mjs";
 import { createHarness } from "./helpers/lifecycle-controller-harness.mjs";
 import {
 	beginAction,
@@ -55,13 +55,18 @@ const ACTIONS = [
 const SAVE_ACTIONS = new Set(["cmd-s", "review", "close-save", "quit-save"]);
 
 function applicable(tab, event, timing, action) {
+	// Without the intervening poll, restoring the same file object leaves its
+	// contents and revision identical to "none".
+	if (event === "deleted-restored" && timing !== "polled" && timing !== "drift")
+		return false;
 	if (event.startsWith("reply-lost"))
 		return (
 			tab === "dirty" &&
 			timing === "polled" &&
 			["cmd-s", "close-save", "quit-save"].includes(action)
 		);
-	if (timing === "during-confirm") return action.startsWith("quit");
+	if (timing === "during-confirm")
+		return event !== "none" && action.startsWith("quit");
 	// A poll still reading would block the close sequence, which finishes it first.
 	if (timing === "in-flight") return action === "cmd-s" || action === "save-as";
 	if (action === "review") return panelExpected(tab, event, timing);
@@ -463,5 +468,3 @@ test("Review and Save Here inspects the recovery target again", async () => {
 		assert.deepEqual(await host.finish(), []);
 	}
 });
-
-guardKnownRed();

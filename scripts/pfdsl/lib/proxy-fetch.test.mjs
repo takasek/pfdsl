@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { promisify } from "node:util";
 
 import { proxyAwareFetch } from "./proxy-fetch.mjs";
 
@@ -37,22 +41,67 @@ describe("proxyAwareFetch", () => {
 		assert.equal(calledWith.url, "https://api.github.com/x");
 	});
 
-	it("delegates to a child process (not the global fetch stub) when a proxy is configured", async () => {
-		process.env.HTTPS_PROXY = "http://127.0.0.1:1";
-		let stubCalled = false;
-		globalThis.fetch = async () => {
-			stubCalled = true;
-			return { ok: true, status: 200 };
-		};
-		// Whether the request itself succeeds, fails, or gets policy-blocked
-		// depends on this environment's network sandboxing — what matters here
-		// is that the *in-process* fetch stub was never reached, proving the
-		// call was delegated to a subprocess rather than served in-process.
-		try {
-			await proxyAwareFetch("https://api.github.com/x");
-		} catch {
-			// network outcome is irrelevant to this assertion
-		}
-		assert.equal(stubCalled, false);
+	it("sends the request through the configured proxy and returns its response", async (t) => {
+		const server = createServer(async (req, res) => {
+			let body = "";
+			for await (const chunk of req) body += chunk;
+			res.writeHead(201);
+			res.end(
+				JSON.stringify({
+					method: req.method,
+					url: new URL(req.url, `http://${req.headers.host}`).href,
+					body,
+				}),
+			);
+		});
+		const tlsDestinations = [];
+		server.on("connect", (request, socket, head) => {
+			if (request.url !== "service.invalid:80") {
+				tlsDestinations.push(request.url);
+				socket.end(
+					"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+				);
+				return;
+			}
+			socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+			if (head.length) socket.unshift(head);
+			server.emit("connection", socket);
+		});
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		t.after(() => server.close());
+		const proxy = `http://127.0.0.1:${server.address().port}`;
+		const url = "http://service.invalid/issues";
+		// A separate caller leaves the test's local proxy free to serve the request.
+		const request = (target, httpProxy) =>
+			promisify(execFile)(
+				process.execPath,
+				[
+					"--input-type=module",
+					"-e",
+					`import { proxyAwareFetch } from "./proxy-fetch.mjs";
+			const res = await proxyAwareFetch(process.argv[1], { method: "POST", body: "fixture" });
+			console.log(JSON.stringify([res.status, await res.json()]));`,
+					target,
+				],
+				{
+					cwd: new URL(".", import.meta.url),
+					env: {
+						HTTP_PROXY: httpProxy,
+						HTTPS_PROXY: proxy,
+					},
+					timeout: 10000,
+				},
+			);
+		const { stdout } = await request(url, proxy);
+		assert.deepEqual(JSON.parse(stdout), [
+			201,
+			{ method: "POST", url, body: "fixture" },
+		]);
+		// Refuse TLS locally, after observing which destination used HTTPS_PROXY alone.
+		await assert.rejects(request("https://service.invalid/issues", ""), {
+			code: 1,
+		});
+		assert.deepEqual(tlsDestinations, ["service.invalid:443"]);
 	});
 });

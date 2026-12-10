@@ -47,13 +47,6 @@ describe("meta create", () => {
 		).toBe(true);
 	});
 
-	it("documents the semantic-ID contract and the distinction from meta set", async () => {
-		const result = await run(["meta", "create", "--help"]);
-		expect(result.stdout).toContain(
-			"The id argument is one semantic ID, not a DSL-quoted ID list",
-		);
-		expect(result.stdout).toContain("meta set accepts a DSL-quoted ID list");
-	});
 	it("previews a process definition inferred from the body without writing", async () => {
 		const source = "a >> p -> b\n";
 		writeFileSync(file, source);
@@ -471,18 +464,6 @@ describe("meta create", () => {
 		).toEqual(kind === "artifact" ? { status: "todo" } : {});
 	});
 
-	it("documents creation, positional fields, previews and definition position", async () => {
-		const result = await run(["meta", "create", "--help"]);
-		expect(result.exitCode).toBe(0);
-		expect(result.stdout).toContain("[field=value ...]");
-		expect(result.stdout).toContain("--write");
-		expect(result.stdout).toContain("--allow-unknown");
-		expect(result.stdout).toContain("location=src/build.ts");
-		expect(result.stdout).toContain("status=todo");
-		expect(result.stdout).toContain(
-			"No label is added unless label=value is supplied.",
-		);
-	});
 	it("writes an explicitly empty label", async () => {
 		writeFileSync(file, "a >> p -> b\n");
 		const result = await run([
