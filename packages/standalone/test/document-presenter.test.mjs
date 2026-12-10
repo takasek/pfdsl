@@ -1,6 +1,6 @@
 // The matrix tests inspect the controller contract. This boundary test checks
 // the real presenter against independently supplied disk/editor contents.
-import { cell } from "./helpers/known-red.mjs";
+import { cell } from "./helpers/invariant-case.mjs";
 import { createHarness, FakeNative } from "./helpers/lifecycle-harness.mjs";
 
 const { startHost } = await createHarness("document-presenter");

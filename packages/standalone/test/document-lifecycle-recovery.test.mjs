@@ -2,7 +2,7 @@
 // complete leaves a pending target next to (or instead of) the document's own
 // disk file. Every cell checks the invariants documented in
 // helpers/lifecycle-invariants.mjs against README "Application behavior".
-import { cell, guardKnownRed } from "./helpers/known-red.mjs";
+import { cell } from "./helpers/invariant-case.mjs";
 import { createHarness } from "./helpers/lifecycle-controller-harness.mjs";
 import {
 	beginAction,
@@ -87,12 +87,29 @@ function applicable(failure, aEvent, bEvent, timing, action, history) {
 	}
 	if (failure.start === "untitled" && aEvent !== "none") return false;
 	if (!failure.hasB && bEvent !== "none") return false;
-	if (bEvent === "recovered" && !failure.id.endsWith("b-unreadable"))
+	if (failure.id.endsWith("b-unreadable")) {
+		// Reads fail before the file's existence or contents can be observed.
+		// Moving the path and restoring access have their own visible effects.
+		if (!["none", "moved", "recovered"].includes(bEvent)) return false;
+	} else if (bEvent === "recovered") return false;
+	// With no reply or readable target, the panel offers neither action
+	// until it receives a snapshot. The poll cases check the disabled controls.
+	if (
+		history === "none" &&
+		!failure.id.endsWith("conflict") &&
+		timing === "unpolled" &&
+		(action === "review" || action === "use")
+	)
 		return false;
-	if (bEvent === "unreadable" && failure.id.endsWith("b-unreadable"))
+	// The poll observes a missing target: it can be recreated but not adopted.
+	const recoveryEvent = failure.hasB ? bEvent : aEvent;
+	if (timing === "polled" && action === "use" && recoveryEvent === "deleted")
 		return false;
 	if (timing === "during-confirm")
-		return ["close-save", "close-discard", "quit-discard"].includes(action);
+		return (
+			(aEvent !== "none" || bEvent !== "none") &&
+			["close-save", "close-discard", "quit-discard"].includes(action)
+		);
 	// A poll still reading would block the close sequence, which finishes it first.
 	if (timing === "in-flight") return action === "cmd-s" || action === "review";
 	if (action === "poll") return timing === "unpolled";
@@ -167,6 +184,7 @@ async function runCell(failure, aEvent, bEvent, timing, action, history) {
 		const alive = () => host.isOpen(tab);
 		let attempts = 0;
 		if (action === "poll") {
+			checkPanel({ host, native, violate, recoveryId: recovery.id });
 			await host.poll();
 			checkInspected({ host, ids: targets, violate, when: "by the poll" });
 			checkObservation({ host, native, original, recovery, violate });
@@ -250,5 +268,3 @@ for (const failure of FAILURES)
 							runCell(failure, aEvent, bEvent, timing, action, history),
 						);
 					}
-
-guardKnownRed();

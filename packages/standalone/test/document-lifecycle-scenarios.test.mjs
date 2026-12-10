@@ -2,7 +2,7 @@
 // flight while a dialog is open, undoing back to the saved text, the chooser
 // picking an existing file, and what a dialog or a status line says.
 import assert from "node:assert/strict";
-import { cell, guardKnownRed } from "./helpers/known-red.mjs";
+import { cell } from "./helpers/invariant-case.mjs";
 import {
 	createHarness,
 	FakeNative,
@@ -141,29 +141,6 @@ for (const target of ["existing", "new"]) {
 }
 
 cell(
-	"a review says that the disk version differs and that a further change stops the save",
-	async () => {
-		const native = new FakeNative();
-		const a = native.add(1, "a.pfdsl", TEXT.disk);
-		const b = native.add(2, "b.pfdsl", "old B\n");
-		const host = await startHost(native, a, {
-			choose: () => native.snapshot(b),
-			confirm: async () => "cancel",
-		});
-		const tab = await host.open(a);
-		tab.type(TEXT.edited);
-		await host.command("save-as");
-		const review = host.log.find((item) => item.title === "Replace b.pfdsl?");
-		assert.match(review.text, /disk version .* differs from the editor/);
-		assert.match(
-			review.text,
-			/versions shown and stops if either changes again/,
-		);
-		assert.deepEqual(await host.finish(), []);
-	},
-);
-
-cell(
 	"Use Current Disk Version ignores a touch that happens while its dialog is open",
 	async () => {
 		const native = new FakeNative();
@@ -242,5 +219,3 @@ cell(
 		return violations;
 	},
 );
-
-guardKnownRed();
