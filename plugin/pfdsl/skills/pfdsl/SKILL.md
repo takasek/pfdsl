@@ -66,10 +66,10 @@ Reference-capable builds accept `--reference-context <file>` on check, render, m
 
 ## CLI
 
-**Preflight — check the CLI before running any command below.** This skill invokes the CLI as `pfdsl` and targets **`@pfdsl/cli` >= 0.2.0**. Older releases may reject newer commands or diagram types, or return less information for a supported command. Run `pfdsl --version` once at the start of the session.
+**Preflight — check the CLI before running any command below.** This skill invokes the CLI as `pfdsl` and targets **`@pfdsl/cli` >= 0.3.0**. Older releases may reject newer commands or diagram types, or return less information for a supported command. Run `pfdsl --version` once at the start of the session.
 
 - **`pfdsl` not found?** Check `package.json` first — if the repo already depends on `@pfdsl/cli`, the CLI is there and every command below runs as `npx pfdsl <cmd>`. Confirm with `npx pfdsl --version`. Do not treat a bare `pfdsl` that fails to resolve as "missing" until this branch is ruled out.
-- **Genuinely absent, or below `0.2.0`?** Do **not** run the commands below against it. Substitute a version-pinned `npx @pfdsl/cli@0.2.0 <cmd>` for each `pfdsl <cmd>` below — pinned, not `@latest`, to keep the version deterministic. If the pinned package cannot be obtained, report the required version and the fetch error; do not continue with an older CLI.
+- **Genuinely absent, or below `0.3.0`?** Do **not** run the commands below against it. Substitute a version-pinned `npx @pfdsl/cli@0.3.0 <cmd>` for each `pfdsl <cmd>` below — pinned, not `@latest`, to keep the version deterministic. If the pinned package cannot be obtained, report the required version and the fetch error; do not continue with an older CLI.
 - **Want a persistent global installation?** The user can install or update with `npm install -g @pfdsl/cli@latest`. A global installation is optional and does not replace the version check above.
 
 **Snapshot check.** The published `@pfdsl/cli@0.2.0` can pass a local link check on a same-name file beside the model. A build that supports pinned references can report that same version. When a model declares `baseRef` or an artifact `ref`, or an adapter supplies an external context, run the selected CLI with the model and that pinned context.
