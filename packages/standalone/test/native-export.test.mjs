@@ -16,7 +16,7 @@ import { renderDotToSvg } from "@pfdsl/preview-engine";
 import { build } from "esbuild";
 import { processSnapshot } from "../src/processing.ts";
 
-test("product WebKit PDF and browser canvas preserve dimensions and Japanese text", {
+test("WebKit exports retain the diagram's dimensions, PDF text and PNG artwork", {
 	skip: process.platform !== "darwin",
 	timeout: 180000,
 }, async (t) => {
@@ -70,7 +70,7 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 			return input;
 		}
 		const svg =
-			'<svg xmlns="http://www.w3.org/2000/svg" width="640pt" height="480pt" viewBox="0 0 640.2 480.4"><text x="20" y="45" font-size="24" font-family="sans-serif">日本語の成果物 Export</text><rect x="10" y="60" width="600" height="400" fill="none" stroke="black"/></svg>';
+			'<svg xmlns="http://www.w3.org/2000/svg" width="640pt" height="480pt" viewBox="0 0 640.2 480.4"><text x="20" y="45" font-size="24" font-family="sans-serif">日本語の成果物 Export</text><rect x="10" y="60" width="600" height="400" fill="red" stroke="black"/></svg>';
 		const initial = preparePdf(svg, 640.2, 480.4);
 		await build({
 			entryPoints: [join(root, "src/export-image.ts")],
@@ -124,9 +124,11 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 		assert.equal(result.pngWidth, 641);
 		assert.equal(result.pngHeight, 481);
 		assert.ok(result.whiteCorner);
-		const header = readFileSync(png);
-		assert.equal(header.readUInt32BE(16), 641);
-		assert.equal(header.readUInt32BE(20), 481);
+		const [red, green, blue, alpha] = result.centerRGBA;
+		assert.ok(
+			red > 0.8 && green < red / 2 && blue < red / 2 && alpha > 0.98,
+			`expected the opaque red rectangle at the center, got ${result.centerRGBA}`,
+		);
 		// Optional evidence destination is a local test output directory, never part of the product interface.
 		if (process.env.PFDSL_EXPORT_TEST_EVIDENCE) {
 			for (const name of ["output.pdf", "output.pdf.png", "output.png"])
@@ -140,14 +142,15 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 			);
 		}
 		const repository = fileURLToPath(new URL("../../../", import.meta.url));
-		const files = globSync("docs/samples/*.pfdsl", { cwd: repository })
-			.sort()
-			.concat([
-				".pfdsl/roadmap.pfdsl",
-				".pfdsl/workflow.pfdsl",
-				".pfdsl/pipeline.pfdsl",
-			]);
-		assert.ok(files.length > 0);
+		const samples = globSync("docs/samples/*.pfdsl", {
+			cwd: repository,
+		}).sort();
+		assert.ok(samples.length > 0, "the export corpus includes shipped samples");
+		const files = samples.concat([
+			".pfdsl/roadmap.pfdsl",
+			".pfdsl/workflow.pfdsl",
+			".pfdsl/pipeline.pfdsl",
+		]);
 		for (const relative of files)
 			await t.test(relative, async () => {
 				const path = join(repository, relative);
@@ -174,19 +177,7 @@ test("product WebKit PDF and browser canvas preserve dimensions and Japanese tex
 					.map(Number);
 				const width = box[2],
 					height = box[3];
-				for (const [format, content] of Object.entries({
-					...sources,
-					svg: graphSvg,
-				}))
-					writeFileSync(join(temporary, `corpus.${format}`), content);
-				assert.match(
-					readFileSync(join(temporary, "corpus.dot"), "utf8"),
-					/digraph/,
-				);
-				assert.match(
-					readFileSync(join(temporary, "corpus.tsv"), "utf8"),
-					/^kind\tid\tlabel/,
-				);
+				assert.match(sources.tsv, /^kind\tid\tlabel/);
 				const input = preparePdf(graphSvg, width, height);
 				const output = spawnSync(
 					executable,

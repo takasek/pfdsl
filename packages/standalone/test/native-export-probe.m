@@ -23,6 +23,8 @@ extern void pfdsl_create_pdf(const char *, double, double, void *, void (*)(void
    self.result[@"pngWidth"] = @(image.pixelsWide); self.result[@"pngHeight"] = @(image.pixelsHigh);
    NSColor *corner = [[image colorAtX:0 y:0] colorUsingColorSpace:NSColorSpace.deviceRGBColorSpace];
    self.result[@"whiteCorner"] = @(corner.redComponent > .99 && corner.greenComponent > .99 && corner.blueComponent > .99 && corner.alphaComponent > .99);
+   NSColor *center = [[image colorAtX:image.pixelsWide / 2 y:image.pixelsHigh / 2] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+   self.result[@"centerRGBA"] = @[@(center.redComponent), @(center.greenComponent), @(center.blueComponent), @(center.alphaComponent)];
   }
   self.pngDone = YES;
  }];
