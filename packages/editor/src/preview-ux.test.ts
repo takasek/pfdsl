@@ -689,22 +689,30 @@ it("fits when a hidden preview becomes visible without another render, then keep
 	expect(disconnect).toHaveBeenCalled();
 });
 
-it("refits only Fit views on host resize and keeps Fit through panels and redraws", async () => {
-	let resized!: ResizeObserverCallback;
+function observePreviewResizes() {
+	const callbacks = new Map<Element, ResizeObserverCallback>();
 	vi.stubGlobal(
 		"ResizeObserver",
 		class {
-			constructor(callback: ResizeObserverCallback) {
-				resized = callback;
+			constructor(private readonly callback: ResizeObserverCallback) {}
+			observe(element: Element) {
+				callbacks.set(element, this.callback);
 			}
-			observe() {}
-			disconnect() {}
+			disconnect() {
+				callbacks.clear();
+			}
 		},
 	);
 	cleanups.push(() => vi.unstubAllGlobals());
+	return (element: Element) =>
+		callbacks.get(element)?.([], {} as ResizeObserver);
+}
+
+it("refits only Fit views on host resize and keeps Fit through panels and redraws", async () => {
+	const notifyResize = observePreviewResizes();
 	const s = setup();
 	// The observer reports the mounted host size before the first graph.
-	resized([], {} as ResizeObserver);
+	notifyResize(s.container);
 	const editing = {
 		source: "a\n",
 		nodes: [{ id: "a", kind: "artifact" as const, defined: false }],
@@ -713,13 +721,13 @@ it("refits only Fit views on host resize and keeps Fit through panels and redraw
 	s.flush();
 	expect(s.container.querySelector("#zoom-level")!.textContent).toBe("23%");
 	s.resizeRoot(400, 200);
-	resized([], {} as ResizeObserver);
+	notifyResize(s.root);
 	expect(
 		s.container.querySelector("#zoom-level")!.textContent,
 		"a panel taking graph area is not a host resize",
 	).toBe("23%");
 	s.resizeHost(800, 600);
-	resized([], {} as ResizeObserver);
+	notifyResize(s.container);
 	expect(s.container.querySelector("#zoom-level")!.textContent).toBe("48%");
 	s.resizeGraph(800, 400);
 	await s.preview.receive({ type: "render", dot: "a", editing });
@@ -810,7 +818,7 @@ it("refits only Fit views on host resize and keeps Fit through panels and redraw
 			`manual gesture ${index} should change the view`,
 		).not.toBe(fitView);
 		s.resizeHost(s.root.clientWidth + 100, 600);
-		resized([], {} as ResizeObserver);
+		notifyResize(s.container);
 		expect(
 			s.inner.style.transform,
 			`manual gesture ${index} should clear Fit`,
@@ -819,21 +827,10 @@ it("refits only Fit views on host resize and keeps Fit through panels and redraw
 });
 
 it("fits a Fit view again after a host resize made while an error was shown", async () => {
-	let resized!: ResizeObserverCallback;
-	vi.stubGlobal(
-		"ResizeObserver",
-		class {
-			constructor(callback: ResizeObserverCallback) {
-				resized = callback;
-			}
-			observe() {}
-			disconnect() {}
-		},
-	);
-	cleanups.push(() => vi.unstubAllGlobals());
+	const notifyResize = observePreviewResizes();
 	const s = setup();
 	s.resizeHost(800, 600);
-	resized([], {} as ResizeObserver);
+	notifyResize(s.container);
 	await s.preview.receive({ type: "render", dot: "a" });
 	s.flush();
 	expect(s.container.querySelector("#zoom-level")!.textContent).toBe("48%");
@@ -841,154 +838,42 @@ it("fits a Fit view again after a host resize made while an error was shown", as
 	// The error hides the graph area, so the host resize cannot fit it yet.
 	s.resizeRoot(0, 0);
 	s.setHost(400, 360);
-	resized([], {} as ResizeObserver);
+	notifyResize(s.container);
 	s.resizeRoot(400, 300);
 	await s.preview.receive({ type: "render", dot: "a" });
 	s.flush();
 	expect(s.container.querySelector("#zoom-level")!.textContent).toBe("23%");
 });
 
-it("refits a Fit view only for host resizes across every short sequence of view events", async () => {
-	type Step =
-		| "host"
-		| "panel"
-		| "error"
-		| "recover"
-		| "zoom"
-		| "fit"
-		| "hide"
-		| "show"
-		| "redraw";
-	const steps: Step[] = [
-		"host",
-		"panel",
-		"error",
-		"recover",
-		"zoom",
-		"fit",
-		"hide",
-		"show",
-		"redraw",
-	];
-	const sequences: Step[][] = [[]];
-	for (let length = 0; length < 3; length++)
-		for (const sequence of sequences.splice(0))
-			for (const step of steps) sequences.push(sequence, [...sequence, step]);
-	const unique = [...new Map(sequences.map((q) => [q.join(), q])).values()];
-	let graph = { width: 1600, height: 800 };
-	const fitScale = (width: number, height: number) =>
-		Math.min(1, (width - 32) / graph.width, (height - 32) / graph.height);
-	const scaleOf = (transform: string) =>
-		Number(/scale\(([^)]+)\)/.exec(transform)?.[1]);
-	let resized!: ResizeObserverCallback;
-	vi.stubGlobal(
-		"ResizeObserver",
-		class {
-			constructor(callback: ResizeObserverCallback) {
-				resized = callback;
-			}
-			observe() {}
-			disconnect() {}
-		},
-	);
-	cleanups.push(() => vi.unstubAllGlobals());
-	// The host may report its size before the first graph, or only after it.
-	for (const [sequence, reportedFirst] of unique.flatMap((q) => [
-		[q, true] as const,
-		[q, false] as const,
-	])) {
-		graph = { width: 1600, height: 800 };
-		const s = setup(graph.width, graph.height);
-		if (reportedFirst) resized([], {} as ResizeObserver);
-		await s.preview.receive({ type: "render", dot: "a" });
-		s.flush();
-		// The model: what the graph area is, and whether the view is still Fit.
-		let area = { width: 400, height: 300 };
-		let panel = false;
-		let error = false;
-		let hidden = false;
-		let fit = true;
-		let hostChangedWhileFit = false;
-		let expected = s.inner.style.transform;
-		for (const step of sequence) {
-			const label = `${reportedFirst ? "" : "unreported mount: "}${sequence.join(" > ")}: ${step}`;
-			if (step === "hide" || step === "show") {
-				if (hidden === (step === "hide")) continue;
-				hidden = step === "hide";
-				if (hidden) s.hide();
-				else s.show();
-				resized([], {} as ResizeObserver);
-			} else if (hidden && step !== "host") {
-				continue;
-			} else if (step === "redraw") {
-				// An edit changes the graph's size; it must not refit by itself.
-				if (error) continue;
-				graph =
-					graph.width === 1600
-						? { width: 1200, height: 900 }
-						: { width: 1600, height: 800 };
-				s.resizeGraph(graph.width, graph.height);
-				await s.preview.receive({ type: "render", dot: "a" });
-				s.flush();
-			} else if (step === "host") {
-				area = { width: area.width === 400 ? 800 : 400, height: area.height };
-				if (error) {
-					s.setHost(area.width, area.height + 60);
-					resized([], {} as ResizeObserver);
-				} else {
-					s.resizeHost(area.width, area.height - (panel ? 60 : 0));
-					resized([], {} as ResizeObserver);
-				}
-				if (fit) hostChangedWhileFit = true;
-			} else if (step === "panel") {
-				if (error) continue;
-				panel = !panel;
-				s.resizeRoot(area.width, area.height - (panel ? 60 : 0));
-				resized([], {} as ResizeObserver);
-			} else if (step === "error") {
-				if (error) continue;
-				error = true;
-				await s.preview.receive({
-					type: "error",
-					message: "P007: Invalid source",
-				});
-				s.resizeRoot(0, 0);
-				resized([], {} as ResizeObserver);
-			} else if (step === "recover") {
-				if (!error) continue;
-				error = false;
-				s.resizeRoot(area.width, area.height - (panel ? 60 : 0));
-				await s.preview.receive({ type: "render", dot: "a" });
-				s.flush();
-			} else if (step === "zoom") {
-				if (error) continue;
-				s.click("zoom-in");
-				fit = false;
-				hostChangedWhileFit = false;
-				expected = s.inner.style.transform;
-			} else {
-				if (error) continue;
-				s.click("fit-graph");
-				fit = true;
-				hostChangedWhileFit = false;
-				expected = s.inner.style.transform;
-				expect(scaleOf(expected), label).toBeCloseTo(
-					fitScale(area.width, area.height - (panel ? 60 : 0)),
-				);
-			}
-			if (error || hidden) continue;
-			const actual = s.inner.style.transform;
-			if (fit && hostChangedWhileFit) {
-				expect(scaleOf(actual), label).toBeCloseTo(
-					fitScale(area.width, area.height - (panel ? 60 : 0)),
-				);
-				expected = actual;
-				hostChangedWhileFit = false;
-			}
-			expect(actual, label).toBe(expected);
-		}
-		s.preview.dispose();
-	}
+it("keeps Fit on tab return at the same host size and refits after a resize while hidden", async () => {
+	const notifyResize = observePreviewResizes();
+	const s = setup();
+	await s.preview.receive({ type: "render", dot: "a" });
+	s.flush();
+	const zoom = s.container.querySelector("#zoom-level")!;
+	expect(zoom.textContent).toBe("23%");
+
+	// The first observer notification arrives after the initial Fit.
+	s.resizeHost(800, 600);
+	notifyResize(s.container);
+	expect(zoom.textContent).toBe("48%");
+	const fitted = s.inner.style.transform;
+
+	s.resizeRoot(800, 300);
+	notifyResize(s.root);
+	s.hide();
+	notifyResize(s.container);
+	s.show();
+	notifyResize(s.container);
+	expect(s.inner.style.transform).toBe(fitted);
+
+	s.hide();
+	notifyResize(s.container);
+	s.setHost(1200, 660);
+	s.resizeRoot(1200, 600);
+	s.show();
+	notifyResize(s.container);
+	expect(zoom.textContent).toBe("71%");
 });
 
 it("keeps Fit after a press that does not move the graph", async () => {

@@ -1357,12 +1357,24 @@ async function assertPreviewEditingFocus(session) {
 	await frame.locator('#inner g.node[data-node-id="p"]').press("Enter");
 	for (const action of ["Make feedback", "Remove feedback", "Delete"]) {
 		const kind = action === "Remove feedback" ? "feedback" : "input";
-		await frame
-			.getByRole("button", {
-				name: `${kind} connection from a, artifact to p, process. Connection actions`,
-				exact: true,
-			})
-			.press("Enter");
+		const edge = frame.getByRole("button", {
+			name: `${kind} connection from a, artifact to p, process. Connection actions`,
+			exact: true,
+		});
+		const stroke = await edge.evaluate((element) => {
+			const style = getComputedStyle(element, "::before");
+			return {
+				style: style.borderTopStyle,
+				width: parseFloat(style.borderTopWidth),
+				content: style.content,
+			};
+		});
+		assert.equal(stroke.style, kind === "feedback" ? "dashed" : "solid");
+		assert.ok(
+			stroke.width > 0 && !["none", "normal"].includes(stroke.content),
+			`${kind} connection draws an arrow shaft`,
+		);
+		await edge.press("Enter");
 		const control = frame.getByRole("menuitem", {
 			name: action === "Delete" ? "Delete this connection" : action,
 			exact: true,

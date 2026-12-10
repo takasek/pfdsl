@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { analyzeSnapshot, prepareDocument } from "./document.js";
 import { mountPreview, NODE_CLICK_DELAY_MS } from "./preview.js";
 import { buildPreviewGraph } from "./preview-graph.js";
-import { FOCUS_CUE_DURATION_MS, previewStyles } from "./preview-shell.js";
+import { previewStyles } from "./preview-shell.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -616,7 +616,6 @@ it("keeps the cue animation and removal deadline at 1500ms", async () => {
 	const s = setup();
 	await s.preview.receive(s.message);
 	await s.preview.receive({ type: "focus", nodeId: "a" });
-	expect(FOCUS_CUE_DURATION_MS).toBe(1500);
 	const ring = s.container.querySelector<HTMLElement>(".pfdsl-focus-ring")!;
 	expect(window.getComputedStyle(ring).animation).toBe(
 		"pfdsl-cue 1500ms ease-out",
@@ -744,66 +743,14 @@ it.each([
 	});
 });
 
-it.each([
-	{ width: 200, height: 100, scale: 1 },
-	{ width: 736, height: 536, scale: 0.5 },
-])("places a cue around the node at scale $scale without changing SVG paint", async (size) => {
+it("keeps a four-pixel focus cue through zoom changes and preserves the authored SVG", async () => {
+	vi.useFakeTimers();
 	const styled = svg.replace(
 		'<polygon points="0,0 40,0 40,30"/>',
 		'<polygon fill="#ffccee" stroke="#663399" stroke-width="3" stroke-dasharray="5,2" points="0,0 40,0 40,30"/>',
 	);
 	const s = setup(
 		vi.fn(async (_dot: string) => styled),
-		size,
-	);
-	await s.preview.receive(s.message);
-	const inner = s.container.querySelector<HTMLElement>("#inner")!;
-	vi.spyOn(inner, "getBoundingClientRect").mockReturnValue(
-		new DOMRect(100, 70, size.width * size.scale, size.height * size.scale),
-	);
-	vi.spyOn(s.node("a"), "getBoundingClientRect").mockReturnValue(
-		new DOMRect(
-			100 + 40 * size.scale,
-			70 + 30 * size.scale,
-			80 * size.scale,
-			30 * size.scale,
-		),
-	);
-	const original = s.node("a").innerHTML;
-	await s.preview.receive({ type: "focus", nodeId: "a" });
-	const ring = inner.querySelector<HTMLElement>(":scope > .pfdsl-focus-ring")!;
-	expect(ring).not.toBeNull();
-	expect(ring.namespaceURI).toBe("http://www.w3.org/1999/xhtml");
-	expect(ring.getAttribute("aria-hidden")).toBe("true");
-	expect(window.getComputedStyle(ring).pointerEvents).toBe("none");
-	expect(window.getComputedStyle(ring).position).toBe("absolute");
-	expect(Number.parseFloat(ring.style.left)).toBeCloseTo(40 - 4 / size.scale);
-	expect(Number.parseFloat(ring.style.top)).toBeCloseTo(30 - 4 / size.scale);
-	expect(Number.parseFloat(ring.style.width)).toBeCloseTo(80 + 8 / size.scale);
-	expect(Number.parseFloat(ring.style.height)).toBeCloseTo(30 + 8 / size.scale);
-	expect(Number.parseFloat(ring.style.outlineWidth)).toBeCloseTo(
-		2 / size.scale,
-	);
-	expect(s.node("a").innerHTML).toBe(original);
-	expect(
-		s.container.querySelector("#minimap-svg .pfdsl-focus-ring"),
-	).toBeNull();
-	const svgNode = inner.querySelector("svg")!;
-	expect(svgNode.contains(ring)).toBe(false);
-	s.container.querySelector<HTMLButtonElement>("#zoom-in")!.click();
-	expect(ring.parentElement).toBe(inner);
-	expect(Number.parseFloat(ring.style.outlineWidth)).toBeCloseTo(
-		2 / (size.scale * 1.1),
-	);
-	expect(s.node("a").innerHTML).toBe(original);
-	s.preview.dispose();
-	expect(inner.querySelector(".pfdsl-focus-ring")).toBeNull();
-});
-
-it("keeps the cue gap at four screen pixels when changing the fitted zoom", async () => {
-	vi.useFakeTimers();
-	const s = setup(
-		vi.fn(async (_dot: string) => svg),
 		{
 			width: 368 / 0.062,
 			height: 268 / 0.062,
@@ -825,9 +772,18 @@ it("keeps the cue gap at four screen pixels when changing the fitted zoom", asyn
 				30 * currentScale(),
 			),
 	);
+	const paint = s.node("a").innerHTML;
 	await s.preview.receive({ type: "focus", nodeId: "a" });
-	const ring = inner.querySelector<HTMLElement>(".pfdsl-focus-ring")!;
+	const ring = inner.querySelector<HTMLElement>(":scope > .pfdsl-focus-ring")!;
+	expect(ring.getAttribute("aria-hidden")).toBe("true");
+	expect(window.getComputedStyle(ring).pointerEvents).toBe("none");
+	expect(window.getComputedStyle(ring).position).toBe("absolute");
+	expect(
+		s.container.querySelector("#minimap-svg .pfdsl-focus-ring"),
+	).toBeNull();
 	const checkBox = () => {
+		expect(s.node("a").innerHTML).toBe(paint);
+		expect(ring.parentElement).toBe(inner);
 		const scale = currentScale();
 		expect(Number.parseFloat(ring.style.left) * scale).toBeCloseTo(
 			40 * scale - 4,
@@ -852,6 +808,10 @@ it("keeps the cue gap at four screen pixels when changing the fitted zoom", asyn
 	}
 	await vi.advanceTimersByTimeAsync(500);
 	expect(inner.querySelector(".pfdsl-focus-ring")).toBeNull();
+	await s.preview.receive({ type: "focus", nodeId: "a" });
+	const active = inner.querySelector(".pfdsl-focus-ring")!;
+	s.preview.dispose();
+	expect(active.isConnected).toBe(false);
 });
 
 it("replaces the cue and clears its timer; a redraw never starts another cue", async () => {

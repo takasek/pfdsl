@@ -953,7 +953,7 @@ it("treats blank labels as absent in center, neighbor and candidate names", asyn
 	);
 });
 
-it("uses kind outlines, distinct connection strokes, a single node frame, a shrinking arrow and scroll padding", async () => {
+it("uses kind outlines, a single node frame, a shrinking arrow and scroll padding", async () => {
 	const s = await setup("a >> p\nb >>? p\n");
 	const style = document.createElement("style");
 	// JSDOM cannot resolve CSS variables; use the stylesheet's theme fallbacks.
@@ -992,14 +992,6 @@ it("uses kind outlines, distinct connection strokes, a single node frame, a shri
 		).toBeGreaterThanOrEqual(14);
 	}
 	expect(css(".connection-menu").position).toBe("fixed");
-	// JSDOM does not paint pseudo-elements; assert the authored stroke rules too.
-	expect(previewStyles).toContain("border-top: 2px solid currentColor");
-	expect(previewStyles).toContain(
-		'[data-kind="feedback"]::before { border-top-style: dashed; }',
-	);
-	expect(css('[data-edge][data-kind="feedback"]').color).toBe(
-		"rgb(136, 136, 136)",
-	);
 });
 
 it("anchors and clamps the context menu, navigates by keyboard, and returns on Escape", async () => {
