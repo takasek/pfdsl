@@ -22,10 +22,11 @@ If the previous identity or completion is unknown, keep it unknown: inspect the 
 Do not infer a previous release or record the target merely to silence a notice.
 Record the target only after all potentially applicable steps have been resolved and their checks pass; report unresolved decisions until then.
 
-## Unreleased CLI/plugin — after CLI/plugin v0.2.0
+## CLI/plugin v0.3.0 — after CLI/plugin v0.2.0
 
-These changes are not yet assigned to a published CLI/plugin release.
-Apply them only when the target release includes the referenced changes; specification v0.0.29 is not a CLI/plugin version.
+This section covers the changes after CLI/plugin v0.2.0 that need action in an adopting repository.
+CLI/plugin v0.3.0 is the release target; use its published tag and package, rather than upstream main or a preparation branch.
+This interval includes specification versions v0.0.29 and v0.0.30; specification and package versions are separate.
 
 ### Declare the GitHub Issues adapter before updating
 
@@ -36,6 +37,18 @@ The harness installs and updates the pfdsl plugin. Only repositories that use th
 3. Update the CLI, plugin and deployed adapter together. Run the target plugin’s install-sync check and normal `--deploy`, reconcile skipped local edits, verify the YAML dependency and run the first issue audit and a sweep preview. Confirm the managed-issue notification and intended workflow setting, including the repository host on GitHub Enterprise.
 4. File-based and unconfigured repositories can omit the key. If a legacy sweep workflow remains, disable its old sweep switch **before** updating. Review local edits and remove obsolete workflow files, audit callers, deployed scripts and the deploy manifest `.claude/pfd-ops-install-manifest.json` through the repository’s normal review process.
 5. Record the applied migration after verification. If interrupted, suspend automatic sweeps, restore the previous CLI, plugin, deployed files and config together, verify the old audit and preview, then restore the previous sweep setting.
+
+The install-sync check now exits 1 without changing files when the installed plugin's `install/` directory is missing or empty.
+Earlier releases read that state as "nothing to deploy", which let `--deploy` remove managed files.
+Do not treat this failure as an in-sync result; reinstall the complete plugin and run the check again.
+Source: commit `0ab99512`.
+
+### Update the CLI with the plugin
+
+The distributed pfdsl skill now targets `@pfdsl/cli` 0.3.0 or later, and its pinned fallback is `npx @pfdsl/cli@0.3.0 <cmd>`.
+`prune` and `--reference-context` exist only from 0.3.0.
+Update the CLI your repository actually selects, including a lockfile entry, a global installation or a pinned `npx` call, when you update the plugin.
+Verify with `pfdsl --version` and `pfdsl prune --help` through your normal invocation path.
 
 ### Use the CLI for completed-chain pruning
 
@@ -60,6 +73,12 @@ For file-based trackers, replace manual terminal-chain deletion with `prune` aft
 Do not mark unfinished or abandoned artifacts done merely to make them eligible for pruning.
 Before enabling the updated workflow, compare a JSON preview with the expected targets, verify that shared and feedback inputs remain, and run the existing roadmap checks after applying to a copy.
 
+The sweep workflow now uses an `@pfdsl/cli` already present under the repository root's `node_modules`; otherwise it installs the published package into a temporary directory, which also works when the root declares pnpm `workspace:*` dependencies.
+A local `packages/cli` is used only when its package name is `@pfdsl/cli`.
+If your root pins an older `@pfdsl/cli`, raise it to 0.3.0 or later, or the sweep fails on the missing `prune` command.
+Check the resolved package and version printed by the workflow run.
+Source: commits `a56965f0` and `2f6a7ee1`.
+
 ### Link work items through process locations
 
 Work-item correspondence is now defined once in the work-cycle contract and uses `process.location`.
@@ -71,7 +90,12 @@ Source: [Issue #1497](https://github.com/takasek/pfdsl/issues/1497).
 Before updating the bundle and its installed audit scripts, inventory the union of links encoded in existing process IDs and locations.
 For example, `i40_i41_do_work` with only issue 40 in its location also needs issue 41 in the new location array if both links remain intentional.
 Preserve each correspondence or record why it is removed.
-GitHub references must identify the issue's host, repository and number; the installed audit checks only the repository selected by `origin`.
+GitHub references must identify the issue's host, repository and number.
+The installed audit selects one repository in this order: `GH_REPO=[HOST/]OWNER/REPO`, the default saved by `gh repo set-default`, then `origin`.
+It does not infer a fork's parent; set `GH_REPO` to audit another repository, including when an SSH host alias cannot be resolved.
+Locations that point to another repository are reported as advisory, and their targets are not checked.
+Confirm that the audit fetches issues from, and matches locations against, the same host, owner and repository you intend.
+Source: commit `c0544f74`.
 For a file tracker, use an item-specific URL, such as `file:///absolute/path/work-items.md#t1` or an existing document host's item URL.
 An absolute file URL is not automatically portable between checkouts, and the CLI does not validate URL targets or anchors.
 The adopting repository must check that the reference reaches the intended item.
@@ -148,8 +172,8 @@ Existing repository-local agents are not deleted by this distribution change.
 
 ### PR timing becomes an adopting repository's rule
 
-The status explanation below describes specification v0.0.29 for models without explicit reference targets.
-For the later specification contract, see the reference-target section below.
+The status explanation below applies to models without explicit reference targets.
+For models that declare `baseRef` or `ref`, also apply [Artifact reference targets and pinned snapshots](#artifact-reference-targets-and-pinned-snapshots).
 
 Specification v0.0.29 and the distributed work-cycle no longer require updating an artifact to `done` in its completion commit or PR, or prescribe when to integrate that update for an artifact stored in another repository.
 The file-based tracker preset also stops requiring the work item's completed status and the artifact's `done` status in the same commit. It still requires both states in the version assessed as complete and retains the graph until that check is finished; commit and PR grouping belong to the adopting repository.
@@ -168,18 +192,20 @@ If your repository relies on the former timing rule, preserve it as your own rul
 
 1. Read the installed bundle's `pfd-ops/references/work-cycle.md`, section `進捗と完了根拠`, or retain that file from the installed release tag or bundle archive.
 2. Copy the relevant timing into `.pfdsl/bindings/pfd-ops.md` or your execution environment's instructions, preserving local differences. For example, require a `done` update to accompany the completion change when both can be integrated in one PR, and explicitly assign the later update when the completed artifact is stored elsewhere.
-3. Ensure your root instructions or execution environment load that local rule. Do not assume that a future distributed work-cycle will continue loading a general workflow extension slot.
+3. Ensure your root instructions or execution environment load that local rule. The v0.3.0 work-cycle no longer loads a general workflow extension slot.
 4. Exercise your normal completion path and confirm that the status update reaches the intended integration tree. Include the separate-repository case if your project uses it. An unchanged `pfdsl check` result does not verify this timing.
 
 Keeping this rule is an adopting repository's choice, not a new mandatory migration check for projects that do not use it.
 This entry supersedes the v0.1.0 entry's instruction under [Roadmap declarations and status (V035)](#roadmap-declarations-and-status-v035) to change local instructions so that `done` must accompany the completion PR.
-When upgrading across that older interval to a release containing this change, do not introduce that obligation unless your repository chooses to retain it.
+When upgrading across that older interval to v0.3.0 or later, do not introduce that obligation unless your repository chooses to retain it.
 While its roadmap remains in the repository, the upstream repository requires `done` in the completion PR when the merge alone satisfies criteria.
 If external approval or other unfinished work remains, even without further code changes, it integrates the artifact as `wip` (`waiting` for an external dependency), registers the remainder as follow-up work, and updates to `done` there when the evidence and required availability are established.
 See [its binding](https://github.com/takasek/pfdsl/blob/main/.pfdsl/bindings/pfd-ops.md).
 Source: [Issue #1523 and the owner's decision](https://github.com/takasek/pfdsl/issues/1523#issuecomment-6369838044).
 
-### Artifact reference targets: specification only
+<a id="artifact-reference-targets-specification-only"></a>
+
+### Artifact reference targets and pinned snapshots
 
 Specification v0.0.30 defines document-level `baseRef` and artifact-level `ref`, both mappings containing nonblank string `source` and `revision` members.
 An artifact override replaces the whole mapping; it does not merge members with the default.
@@ -190,10 +216,22 @@ For an externally stored model, the acquisition layer must explicitly provide th
 Resolve their relative paths in that context; if the required context is absent, report resolution failure instead of using the temporary extraction directory.
 Models stored locally and omitting both fields retain their existing behavior.
 
-This specification change does not provide an implementation or announce a CLI/plugin release supporting reference resolution.
-Existing extension fields with these names must conform to the new contract before use with a supporting implementation.
+CLI v0.3.0 implements this contract for snapshots that the caller has already acquired and pinned.
+Pass them with `--reference-context <file>` on `check`, `render`, `meta get`, `meta list`, `meta check-links` and `graph describe`; the CLI does not fetch resources or refresh revision selectors.
+The context names an adapter, the original model's source, fixed revision and identity, a `logicalPath` that points to a file, an optional model basis and the target bindings.
+[docs/reference-resolution.md](https://github.com/takasek/pfdsl/blob/main/docs/reference-resolution.md) describes the JSON format with examples.
+Source: commit `6df09b8e` and its follow-up fixes.
+
+Existing extension fields named `baseRef` or `ref` must now match the contract: FM004 reports a wrong type, V037 blank values or extra members, V038 `ref` on a process, and V039 an explicit target with an absolute or out-of-collection path, including drive-relative forms such as `C:foo`.
+Fix those models before relying on a successful check.
 Do not use a successful check by an older CLI as evidence of support: unknown fields may be ignored.
-Before moving the authoritative roadmap outside the repository, pin an implementation version that supports the contract and verify default targets, artifact overrides and resolution failures using that same version.
+
+When a model declares `baseRef` or `ref`, or an adapter supplies an external context, verify locations with the same CLI and context: run `pfdsl meta check-links <model> --reference-context <file> --json`, require exit 0, and inspect `referenceResolution.results`.
+For each required location, match its ID, source and fixed revision, and for artifacts with a reference also the selected revision; `exists` covers directories, so check the file type when a regular file is required.
+A resolution failure and an ordinary missing location can be reported together; treat each separately.
+Targets of inferred artifacts that inherit `baseRef` are checked as well.
+Skipped URLs and globs, a resolved target without a location, and a successful static `check` or `render` are not evidence that a path exists.
+Before moving the authoritative roadmap outside the repository, verify default targets, artifact overrides and resolution failures using the CLI version you pin.
 Record the model source and fixed version separately from artifact source versions and logical paths.
 
 ### Track unresolved dependencies in the roadmap
@@ -205,9 +243,9 @@ A new feature whose prerequisites are all complete and whose output nobody is wa
 The separate rule about which artifacts may be graph terminals is unchanged.
 
 **Clarifications:** Task-type lists are removed, “dependency graph” means the roadmap PFD, and “add a chain” is replaced by adding input artifacts, a process, output artifacts and their dependencies.
-The file-based preset's terminal deletion unit is different: the terminal artifact, its sole producer and related edges; it excludes input artifacts. The preset names this deletion unit explicitly rather than calling both units a chain.
+Neither preset keeps its own deletion unit; both use `pfdsl prune` as described in [Use the CLI for completed-chain pruning](#use-the-cli-for-completed-chain-pruning).
 
-**Affected installations:** Repositories using the distributed work-cycle or either the GitHub Issues or file-based work-item preset, when the target bundle includes this change.
+**Affected installations:** Repositories using the distributed work-cycle or either the GitHub Issues or file-based work-item preset.
 
 **Action:** Review all open work items, including both managed and exempt items, against the new criterion and adjust their labels or equivalent fields and roadmap representation.
 Do not reopen or relabel closed historical items as part of this migration.
@@ -227,6 +265,39 @@ Confirm that the retained dependencies and readiness results match the actual pr
 
 For GitHub Issues, use `flow:managed` for included work and `flow:exempt` otherwise; use the equivalent fields in the file-based tracker.
 Source: [PR #1541](https://github.com/takasek/pfdsl/pull/1541), including the owner's revised dependency-only criterion of 2026-10-25.
+
+### Planned output locations in the terminal link check
+
+The work-cycle terminal gate now includes `pfdsl meta check-links` for changed local locations, and states which missing paths fail it.
+A missing path for an artifact that is not yet `done` and points to its planned output is expected; missing paths for `done` artifacts and for process locations fail the gate.
+If your local gate or checker treats every reported missing path as a failure, update it to make this distinction, without ignoring the report as a whole.
+Verify with one missing path each on a `todo` artifact, a `done` artifact and a process.
+Source: commit `8c1a1f79`.
+
+### Relative paths for subflow and extends
+
+`subflow:` and `extends:` now reject drive-qualified paths, drive-relative paths such as `C:foo`, UNC shares and paths starting with `\`, in addition to paths starting with `/`.
+Earlier releases read such files directly on Windows.
+Replace them with paths relative to the model and place the referenced files accordingly, then run `pfdsl check` on each model and confirm that its subflow and extends dependencies load.
+Source: commit `d26e1d2b`.
+
+### Diagnostic positions and fields
+
+This entry concerns only repositories that parse CLI diagnostics or keep their own copies of diagnostic explanations.
+FM002 now points to the YAML error's position in the source, and graph diagnostics carry the range of the node or edge that causes them instead of a position-less range.
+Diagnostics in JSON output may carry a `nodeIds` array.
+Explanations were corrected: P-series definitions refer to the syntax grammar section, V032 covers non-injective boundary maps and V034 non-surjective ones, including the identity map, and the V021 summary also covers a missing subflow file.
+Read returned ranges instead of assuming fixed positions, accept additional optional fields, classify by diagnostic code rather than message text, and update local copies of these explanations.
+Sources: commits `7c4460a6`, `075470dc`, `ff62190f`, `759270b7`, `ca15412c`, `2a7354a6`, `57d5cf1c`, `191fe0bd` and `9bf39690`.
+
+### Cite specification rules by stable ID
+
+The distributed specification now marks sections with stable IDs such as `(SPEC_type_field)` and cross-references them as `[[SPEC_type_field]]`; `[[SPEC_xxx?]]` marks an ID that is not defined yet.
+`pfdsl explain <code>` prints the ID next to the section number when the section has one.
+For new citations in local documents, use the ID and find its definition with a fixed-string search such as `grep -nF '(SPEC_type_field)'` in the installed skill's `references/spec.md`; cite rules without an ID by heading and summary.
+Existing citations by section number do not have to be rewritten, but section numbers can change between specification versions.
+Local tools that extract or link specification references need to accept both forms.
+Sources: commits `47d6c152`, `999ea09f`, `ff36ead6`, `bec71b4f`, `607b74f5` and `82a5d63d`.
 
 ## CLI/plugin v0.2.0 — after CLI/plugin v0.1.0
 
