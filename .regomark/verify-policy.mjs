@@ -14,7 +14,7 @@ const next =
 const index =
 	"# ADRs\n\n## 一覧\n\n- **ADR-0001** [Old](0001-old.md) ([notes](notes/log.md))\n- **ADR-0002** [New](0002-new.md)\n";
 
-function check(t, { old = first, newer = next, list = index } = {}) {
+function check(t, { old = first, newer = next, list = index, extra = {} } = {}) {
 	const dir = mkdtempSync(join(tmpdir(), "pfdsl-adr-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	execFileSync("git", ["init", "--quiet", dir]);
@@ -33,6 +33,7 @@ function check(t, { old = first, newer = next, list = index } = {}) {
 		"0001-v0.0.2.md": "Historical spec, not an ADR.",
 		"README.md": list,
 		"notes/log.md": "Notes",
+		...extra,
 	}))
 		writeFileSync(join(docs, name), body);
 
@@ -60,6 +61,19 @@ test("rejects a filename/H1 mismatch", (t) => {
 	assert.deepEqual(
 		check(t, { newer: next.replace("# ADR-0002", "# ADR-0003") }),
 		[["adr-heading", "0002-new.md", 1]],
+	);
+});
+
+test("reports both ADRs sharing a number even when both titles and index links are valid", (t) => {
+	assert.deepEqual(
+		check(t, {
+			extra: { "0002-other.md": "# ADR-0002: Other\n" },
+			list: index + "- **ADR-0002** [Other](0002-other.md)\n",
+		}).sort(),
+		[
+			["adr-heading", "0002-new.md", 1],
+			["adr-heading", "0002-other.md", 1],
+		],
 	);
 });
 

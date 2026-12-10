@@ -20,7 +20,7 @@ test("job environment uses only contexts available before a runner exists", () =
 	);
 });
 
-test("diagnostic AppDir comparison detects same-content link, mode, and entry-type changes", () => {
+test("diagnostic AppDir comparison detects file contents, link targets, modes and entry types", () => {
 	const result = spawnSync(
 		"python3",
 		[
@@ -37,6 +37,11 @@ with tempfile.TemporaryDirectory(prefix='pfdsl-inspector-inventory-') as tempora
     link = root/'lib.so'
     link.symlink_to('a')
     before = inspect(root)
+    assert before['a']['sha256'] == '319e2ba078f51cfad133ae161e413fb38dcfdd3b5348907aa82d909f8d86d800'
+    (root/'a').write_bytes(b'different')
+    assert before != inspect(root), 'file content change at the same path and size was lost'
+    (root/'a').write_bytes(b'identical')
+    assert before == inspect(root), 'restoring file contents did not restore inventory'
     link.unlink(); link.symlink_to('b')
     assert before != inspect(root), 'link target change with identical bytes was lost'
     before = inspect(root)
@@ -50,7 +55,6 @@ with tempfile.TemporaryDirectory(prefix='pfdsl-inspector-inventory-') as tempora
     assert before != inspect(root), 'directory addition was lost'
     (root/'extra').rmdir()
     assert before == inspect(root), 'directory removal did not restore inventory'
-print('actual AppDir comparison preserves link target, mode and entry type')
 `,
 			fileURLToPath(new URL("./", import.meta.url)),
 		],
