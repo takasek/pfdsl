@@ -34,9 +34,19 @@ function assertWorkflowContract(workflow) {
 				);
 				fallbacks++;
 			}
+			if (step.run?.includes('git diff --quiet "$SOURCE_SHA"'))
+				assert.equal(
+					step.env?.PRESET_PATTERNS,
+					OPERATIONAL_SVG.presetGlobs.join("\n"),
+				);
 		}
 	}
 	assert.ok(fallbacks > 0);
+	assert.ok(
+		Object.values(workflow.jobs).some((job) =>
+			job.steps?.some((step) => step.env?.PRESET_PATTERNS),
+		),
+	);
 }
 
 test("renderer workflow defaults and every execution fallback match the shared SVG contract", () => {
