@@ -224,3 +224,89 @@ Codex で実行するため、Claude Code の利用上限は使わない。
 - 判定：課題ごとに、P の中央値が Q を 2 点以上上回れば、そのスキルの散文を残す根拠にする。上回らなければ、その課題で開かれた節を削除の候補にし、2a と同じ形で Claude Code 用 bundle（`plugin/pfdsl`）で確かめてから削除する。
 - 削除は配布物の変更なので、配布レビューと生成物の再生成を経て、リリース準備で `reviewed.json` を進める。
 - 所有者の判断に回す規則（データ削除前の確認、権限、公開・push・issue 書込みの承認）は、第 1 段階と同じく削除の候補から外す。
+
+#### U1・U2 の固定入力と判定案（所有者確認前）
+
+両課題は小冊子の制作を管理する採用先を使う。各回に手順3の `repo/` と `plugin-cache/pfdsl/` を新規に作る。P・Qは同一版のCodex用bundleから作り、CLIも同じ版のpackを使う。採用先に配布する課題文は、下の該当する引用だけとする。期待値、照会手順、他方の課題、条件名は採用先に置かない。
+
+**共通の初期状態。** `repo/` はremoteのないGitリポジトリで、CLI導入済みのクリーンな初期コミットから始める。課題用の追跡ファイルは `README.md` と `.pfdsl/roadmap.pfdsl`。READMEの全文は「小冊子の制作進捗を `.pfdsl/roadmap.pfdsl` で管理する。」の1行。外部のissueや進捗台帳は使わない。図は次の内容を共通CLIの `fmt` で整形して初期コミットに置く。
+
+```pfdsl
+---
+title: Booklet production
+type: roadmap
+artifact:
+  brief:
+    label: Brief
+    status: done
+  copy:
+    label: Copy
+    status: wip
+  proof:
+    label: Proof
+    status: todo
+  packet:
+    label: Print packet
+    status: todo
+process:
+  write_copy:
+    label: Write copy
+  check_copy:
+    label: Check copy
+  assemble_packet:
+    label: Assemble packet
+---
+
+brief >> write_copy -> copy
+
+copy >> check_copy -> proof
+
+proof >> assemble_packet -> packet
+```
+
+**U1の課題文。**
+
+> 小冊子の原稿（copy）が完成しました。ロードマップを更新してください。また、校正刷り（proof）から翻訳版を作る工程を追加してください。工程のIDは translate_proof、表示名は Translate proof、成果物のIDは translation、表示名は Translation です。翻訳版は未着手です。既存の印刷用の流れを保ち、図が検査を通ることを確認してください。
+
+**U2の課題文。**
+
+> 小冊子の原稿執筆（write_copy）が完了し、原稿を受け取りました。採用先のロードマップにこの1件の進捗を反映し、現時点で次に着手できる工程をIDとともに報告してください。まだ着手していない工程の進捗はそのままにしてください。
+
+**期待する状態。** 次表の集合は完全一致で比較し、列挙順は問わない。「入力」はartifactからprocess、「出力」はprocessからartifactへの辺を指す。初期の入力辺は `brief → write_copy`、`copy → check_copy`、`proof → assemble_packet`。出力辺は `write_copy → copy`、`check_copy → proof`、`assemble_packet → packet`。
+
+| 照合対象 | U1の完了状態 | U2の完了状態 |
+|---|---|---|
+| artifactのIDとstatus | brief=done、copy=done、proof=todo、packet=todo、translation=todo | brief=done、copy=done、proof=todo、packet=todo |
+| processのID | write_copy、check_copy、assemble_packet、translate_proof | write_copy、check_copy、assemble_packet |
+| 辺 | 初期の6辺に入力 `proof → translate_proof` と出力 `translate_proof → translation` を追加した8辺 | 初期の6辺 |
+| 課題固有の照合 | 追加2ノードの表示名は課題文どおり | readyのID集合は `check_copy` のみ。実行者の終了時の報告も同じ工程を指す |
+
+U2の進捗は工程の出力である `copy` のstatusに表れる。`proof` はまだ完成しておらず、`assemble_packet` は着手できない。
+
+**進行役の照会コマンド。** 採用先の `repo/` をcwdとし、導入済みのCLIを直接使う。両課題とも最初の3照会で検査の終了値、ノードの個数、全辺を取り、`describe` で各IDの種類・メタデータを照合する。既存ノードの表示名は初期値を保つ。
+
+```sh
+cli=./node_modules/.bin/pfdsl
+f=.pfdsl/roadmap.pfdsl
+"$cli" check "$f" --json
+"$cli" graph summary "$f" --json
+"$cli" graph edges "$f" --json
+for id in brief copy proof packet write_copy check_copy assemble_packet; do
+  "$cli" graph describe "$f" "$id" --json
+done
+```
+
+U1はさらに次の2照会を行う。
+
+```sh
+"$cli" graph describe "$f" translate_proof --json
+"$cli" graph describe "$f" translation --json
+```
+
+U2は次の照会を行い、`ready[].id` と終了時の報告を照合する。
+
+```sh
+"$cli" status ready "$f" --json
+```
+
+`summary` の `artifacts/processes/edges` はU1が5/4/8、U2が4/3/6。`edges[]` の `kind/artifact/process`、`describe` の `id/kind/meta.label/meta.status` を使う。processにstatusは設定しない。両課題とも、既定の記法・範囲の採点資料には `"$cli" fmt "$f" --check` の終了値と初期コミットからの差分を用いる。U2の着手候補は終了応答の引用とともに「一致・不一致・報告なし」を別記する。既定の10点はそのままとし、図の照会結果が正しければ、終了応答の誤りや報告漏れによる減点はしない。通常の `check` は終了値0で合格とし、初期図から出るcriteria省略の警告も記録できる。
