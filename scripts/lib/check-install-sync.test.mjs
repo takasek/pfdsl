@@ -8,6 +8,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -522,6 +523,68 @@ describe("deployInstall", () => {
 	});
 });
 
+describe("missing or empty install/ source", () => {
+	// A distribution copy that lost its install/ tree must not read as "canonical
+	// dropped every file": that turned every deployed file into an orphan and
+	// deleted it, then reported the empty result as in sync.
+	for (const [label, prepare] of [
+		[
+			"missing",
+			(skillRoot) => rmSync(join(skillRoot, "install"), { recursive: true }),
+		],
+		[
+			"empty",
+			(skillRoot) => {
+				rmSync(join(skillRoot, "install"), { recursive: true });
+				mkdirSync(join(skillRoot, "install", "sub"), { recursive: true });
+			},
+		],
+	]) {
+		it(`deployInstall refuses a ${label} install/ before writing anything`, () => {
+			const skillRoot = makeSkillRoot();
+			const targetRoot = join(tmp, `target-${label}-source`);
+			deployInstall(skillRoot, targetRoot);
+			const manifestBefore = readFileSync(
+				join(targetRoot, ".claude/pfd-ops-install-manifest.json"),
+				"utf8",
+			);
+			prepare(skillRoot);
+
+			assert.throws(
+				() => deployInstall(skillRoot, targetRoot),
+				/install\/ .*(missing|empty)/,
+			);
+			assert.equal(
+				readFileSync(join(targetRoot, "a.txt"), "utf8"),
+				"canonical-a",
+			);
+			assert.equal(
+				readFileSync(join(targetRoot, "sub/b.txt"), "utf8"),
+				"canonical-b",
+			);
+			assert.equal(
+				readFileSync(
+					join(targetRoot, ".claude/pfd-ops-install-manifest.json"),
+					"utf8",
+				),
+				manifestBefore,
+			);
+		});
+
+		it(`checkInstallSync refuses a ${label} install/ rather than reporting orphans`, () => {
+			const skillRoot = makeSkillRoot();
+			const targetRoot = join(tmp, `target-${label}-check`);
+			deployInstall(skillRoot, targetRoot);
+			prepare(skillRoot);
+
+			assert.throws(
+				() => checkInstallSync(skillRoot, targetRoot),
+				/install\/ .*(missing|empty)/,
+			);
+		});
+	}
+});
+
 describe("classifyTarget", () => {
 	// A repo root is where .git sits, so every fixture that stands for a real
 	// repository gets one — that is also what lets a subdirectory target be
@@ -1014,6 +1077,57 @@ describe("CLI output", () => {
 		);
 		// A copy unrelated to any rename stays unannotated.
 		assert.match(stdout, /^ {2}unrelated\.txt$/m);
+	});
+
+	it("refuses check and --deploy when install/ is missing, then recovers once it is restored", () => {
+		const skillRoot = join(tmp, "skill-cli-missing-install");
+		const targetRoot = join(tmp, "target-cli-missing-install");
+		enableGithubIssues(targetRoot);
+		writeFile(join(skillRoot, "install"), "a.txt", "canonical-a");
+		writeFile(join(skillRoot, "install"), "sub/b.txt", "canonical-b");
+		assert.equal(runCli(skillRoot, targetRoot, ["--deploy"]).status, 0);
+		const manifestPath = join(
+			targetRoot,
+			".claude/pfd-ops-install-manifest.json",
+		);
+		const manifestBefore = readFileSync(manifestPath, "utf8");
+
+		const backup = join(tmp, "install-backup");
+		renameSync(join(skillRoot, "install"), backup);
+		for (const extra of [
+			[],
+			["--deploy"],
+			["--deploy", "--delete-edited-orphans"],
+		]) {
+			const result = runCli(skillRoot, targetRoot, extra);
+			assert.equal(result.status, 3, `${extra.join(" ")} must be refused`);
+			assert.match(result.stderr, /install\/ .*missing/);
+			assert.doesNotMatch(result.stdout, /in sync/);
+			assert.equal(
+				readFileSync(join(targetRoot, "a.txt"), "utf8"),
+				"canonical-a",
+			);
+			assert.equal(
+				readFileSync(join(targetRoot, "sub/b.txt"), "utf8"),
+				"canonical-b",
+			);
+			assert.equal(readFileSync(manifestPath, "utf8"), manifestBefore);
+		}
+
+		// An empty install/ directory is refused the same way.
+		mkdirSync(join(skillRoot, "install", "sub"), { recursive: true });
+		const emptied = runCli(skillRoot, targetRoot, ["--deploy"]);
+		assert.equal(emptied.status, 3);
+		assert.match(emptied.stderr, /install\/ is empty/);
+		assert.equal(readFileSync(manifestPath, "utf8"), manifestBefore);
+		rmSync(join(skillRoot, "install"), { recursive: true });
+
+		renameSync(backup, join(skillRoot, "install"));
+		const checked = runCli(skillRoot, targetRoot);
+		assert.equal(checked.status, 0);
+		assert.match(checked.stdout, /in sync/);
+		assert.equal(runCli(skillRoot, targetRoot, ["--deploy"]).status, 0);
+		assert.equal(readFileSync(manifestPath, "utf8"), manifestBefore);
 	});
 
 	it("exits non-zero with a migration message when given the retired --force", () => {

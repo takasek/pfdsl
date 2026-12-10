@@ -56,7 +56,7 @@ f4cec2445f10cde6e900c6f46dd192048d5a794b8f36e7aeeca5f925a17bfa33  skills/pfd-ops
 
 eef482bd28f051b3e2429f0ddb39fd2736a386383610f4a0fa054d4ab7f6ce6b  skills/pfd-ops/install/scripts/pfdsl/sweep-completed-chains.mjs
 
-5d626dbefa393fc3794b8c4558cc9f6323cc210fef89057d24e51e28b5d6cc7d  skills/pfd-ops/references/architecture.md
+358fbfd31b1eb2012a407f35319de0602a3c656486bf5e7cd2bb3d927da8c70b  skills/pfd-ops/references/architecture.md
 
 60406b59313d1331df2045f7c02cdaed97d541acb0e8675ef1a49e65f0a732f6  skills/pfd-ops/references/file-based-tracker-backend.md
 
@@ -88,7 +88,7 @@ c1328f9dcb946c35f7bba42306324d82929f7031fb52d459c3b2ee12fd904686  skills/pfd-ops
 
 b4d77004b809349060d2dfd071018fc903aa89dbb31bd9a050894a60cdea5b8b  skills/pfd-ops/references/work-cycle.md
 
-12fff0efbe4971f019163e5482212bc4b058e895710111f91946e7babe0fc76a  skills/pfd-ops/scripts/check-install-sync.mjs
+801a0df615797166c9ba9d5e7cbaebecceae6b57a30281ca4e64bfa0791d58e3  skills/pfd-ops/scripts/check-install-sync.mjs
 
 83f018479af1fdf6ce37d375858d1d5ea0c69a32e25469eae9f0f72d395df53d  skills/pfd-ops/scripts/collect-report-environment.mjs
 

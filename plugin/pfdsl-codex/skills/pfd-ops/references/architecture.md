@@ -213,6 +213,8 @@ pfdsl 開発リポ固有の例:
 未採用リポでは移行状態の照合だけを行い、GitHub 用の配置・更新・不要ファイルの削除を行わない。採用リポでは配置差分を確認してから deploy の案内に従う。
 
 素の `--deploy` はローカル編集がないファイルをコピーし、ローカル編集がない orphan を削除する。`--overwrite-local-edits` は残るパスのローカル編集を canonical で上書きし、`--delete-edited-orphans` は消えるパスのローカル編集ごと削除する。旧ファイルの掃除ではまず素の deploy を実行し、編集済みとして残ったパスだけについて追加 flag の要否を判断する。
+同梱の `install/` が無いか空の場合、検査と `--deploy` は採用先を読む前に理由を示して exit 3 で終わり、配置済みファイルと manifest を変えない。
+壊れた配布コピーを「全ファイルが canonical から外れた」と読んで未編集ファイルを削除しないためである。plugin を入れ直すか更新してから再実行する。
 誰も編集していないのに同じファイルが deploy のたびに `Skipped` として残る場合は、旧版から更新した採用先に特有の状態である可能性がある。flag で上書きする前、また上流へ報告する前に、上流リポの [migration guide](https://github.com/takasek/pfdsl/blob/main/docs/migration-guide.md#files-reported-as-skipped-on-every-deploy) の該当節で確かめ方を確認する。
 
 `Possible renames` は canonical 側の rename が新旧パスの `missing` と `orphaned` に分かれて見えている状態を表す。新パスを信用する前に旧パスのローカル編集を引き継ぐ。

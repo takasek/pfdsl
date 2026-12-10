@@ -67,6 +67,27 @@ export function listInstallFiles(installDir) {
 	return results.sort();
 }
 
+/**
+ * List the canonical install/ files, refusing when there are none.
+ *
+ * A distribution copy whose install/ is missing or empty is damaged, not a
+ * release that dropped every file. Read as the latter, every manifest entry
+ * becomes an orphan: a deploy deletes each unedited file and empties the
+ * manifest, and the following check reports the empty result as in sync.
+ * Throwing here, before either caller reads the target, leaves the deployed
+ * files and the manifest exactly as they were.
+ * @param {string} installDir
+ * @returns {string[]}
+ */
+export function requireInstallFiles(installDir) {
+	const files = listInstallFiles(installDir);
+	if (files.length > 0) return files;
+	const state = existsSync(installDir) ? "is empty" : "is missing";
+	throw new Error(
+		`The bundled install/ ${state} (${installDir}), so this copy of the plugin is incomplete. Nothing was checked or changed. Reinstall or update the plugin, then run this again.`,
+	);
+}
+
 // Used only for values that must persist across runs (the deploy manifest) —
 // a plain byte comparison can't be used there since the canonical file it
 // would compare against may no longer exist by the time of a later check.
@@ -314,7 +335,7 @@ export function classifyTarget(skillRoot, targetRoot) {
  */
 export function checkInstallSync(skillRoot, targetRoot) {
 	const installDir = resolve(skillRoot, "install");
-	const files = listInstallFiles(installDir);
+	const files = requireInstallFiles(installDir);
 	const results = files.map((rel) => {
 		const targetPath = join(targetRoot, rel);
 		if (!existsSync(targetPath)) {
@@ -373,7 +394,7 @@ export function deployInstall(
 	{ overwriteLocalEdits = false, deleteEditedOrphans = false } = {},
 ) {
 	const installDir = resolve(skillRoot, "install");
-	const files = listInstallFiles(installDir);
+	const files = requireInstallFiles(installDir);
 	const copied = [];
 	const skipped = [];
 	const previousEntries = readManifest(targetRoot);
@@ -895,6 +916,22 @@ async function main() {
 			process.exit(3);
 		}
 	}
+	// Before either branch below reads the target: a damaged copy must refuse
+	// before its empty listing is mistaken for a release that dropped every file.
+	if (enabled && !args.recordMigration) {
+		try {
+			requireInstallFiles(resolve(skillRoot, "install"));
+		} catch (e) {
+			console.error(e instanceof Error ? e.message : String(e));
+			// In the upstream repo the copy is a generated mirror, not a plugin.
+			if (role.kind === "upstream" && role.repoLocalRun) {
+				console.error(
+					"Here install/ is generated from the repo's own sources: run 'node scripts/gen-install.mjs' to regenerate it.",
+				);
+			}
+			process.exit(3);
+		}
+	}
 	if (!deployable) {
 		if (args.recordMigration) {
 			console.error(
@@ -984,14 +1021,6 @@ async function main() {
 			orphanSkipped,
 		);
 		if (skipped.length > 0 || orphanSkipped.length > 0) exitCode = 1;
-		if (
-			copied.length === 0 &&
-			skipped.length === 0 &&
-			removed.length === 0 &&
-			orphanSkipped.length === 0
-		) {
-			console.log("Nothing to deploy: install/ is empty.");
-		}
 	} else {
 		const { results, renameCandidates } = checkInstallSync(
 			skillRoot,
