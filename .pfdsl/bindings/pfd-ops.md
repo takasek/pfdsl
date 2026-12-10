@@ -8,13 +8,6 @@ pfd-ops 運用に紐づき、Claude へ恒常的に届けたい指示（PR 本�
 昇格候補は0段目の区分 i・ii に入るものだけで、配布先リポでも一般に役立つことはその根拠にならない（workflow.md「知見の振り分け（3経路）」の経路1も同じ判定を通る）。
 候補にならない指示のうち、このリポの開発で必要なものはこのファイルに追記する（宛先は同 architecture.md「companion への書き分けルール」の表が定める）。
 
-## 配置ファイル鮮度セルフチェックをこのリポでは repo-local 版で実行する
-
-このリポは pfd-ops スキルの上流であり、plugin cache 配下（`~/.claude/plugins/cache/pfdsl/pfdsl/<version>/`）は配布済みの過去のスナップショットである。
-したがってこのリポでは、pfd-ops 発火時のセルフチェックを `node .claude/skills/pfd-ops/scripts/check-install-sync.mjs` で実行する。
-このリポを target とした実行はスクリプトが上流と判定し、`--deploy` を拒否する。
-plugin cache 側との食い違いは陳腐化であって drift ではなく、`--deploy` で追随しない（理由は `.pfdsl/bindings/pfd-retro-patterns/duplicate-name-not-a-discriminator.md`）。
-
 ## このリポの CLI をローカルビルドから実行する
 
 `pfdsl` / `npx pfdsl` は npm 公開版の `@pfdsl/cli` を走らせる。
@@ -152,7 +145,7 @@ Linux と macOS で動き、Windows では変異を当てる前に拒否する�
 - `error`（exit 1）: 巻き添えの失敗、実行テスト集合の変化、実行・復元のエラー。
   成功に含めない。
 
-実行中に対象が別に編集されていた場合、ヘルパーは上書きせずに残すので、`git checkout` せずに `git diff -- <target>` で元と比べる。
+実行中に対象が別に編集・削除・rename されていた場合、ヘルパーは上書きせずに残すので、`git checkout` せずに、編集なら `git diff -- <target>` で元と比べ、削除・rename なら対象がどうなったかを確かめてから戻す。
 それ以外で自動で復元できなかった場合は、残ったテストプロセスを止めてから `git checkout -- <target>` で戻す。
 テスト自身の副作用やビルド生成物は戻さないため、副作用のある検査は使い捨ての環境で実行する。
 fixture で正常版と欠陥版を比較済みの検査には、重ねて要求しない。

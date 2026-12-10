@@ -124,11 +124,10 @@ marketplace更新済みでmilestone未確認なら、残る取得確認とroadma
 ## plugin 配布チェーンの依存
 
 各 process の挙動は description と `location` の実装が一次情報である。
-正本と生成物の区別と再生成の手続きは、workflow.md「生成物の再生成と自動ドリフト検査（gen-skill / gen-plugin / gen-samples / gen-readme-cli）」に従う。
 
 - 同梱対象と四 target の mapping の一次情報は `scripts/lib/harness-inventory.mjs`（`harness_inventory`）である。
   スキル・agent を追加するときは、四 target すべてへ native・transform・intentional exclusion のいずれか一つを宣言する。
-  PFD 側の照合先は workflow.md「配布スキルの新規追加時の横断照合」が一次情報である。
+  PFD 側の照合は `scripts/check-skill-wiring.mjs` が行う。
 - `gen_plugin` と `assemble_codex_plugin` は、`decode_harness_capabilities` が作る同じ `harness_capability_model` を兄弟入力とする。
   Codex adapter は生成済みの Claude root や manifest を入力にしない。
 - 公式 Codex validator/runtime が root 直下の `skills/` を固定するため、Claude Code root（`plugin/pfdsl/`）と Codex native root（`plugin/pfdsl-codex/`）の skill tree を単一 root に混在させない。

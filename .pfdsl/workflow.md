@@ -172,8 +172,6 @@ develop 完了時点（PR 作成前、マージを待たない）で次を確認
 - [ ] 実装を subagent へ委譲した場合、戻り時に `git log origin/<branch>..HEAD` と open PR 一覧を確認し、委譲先がブリーフの留保作業（push・PR 作成・issue 操作）を実行していないか照合した。
 - [ ] コード変更のあるサイクルでは、観点1（品質）と観点2（correctness）の実施記録を PR 本文（作成前なら下書き）に入れた。観点3（設計妥当性）が観点2の要件も満たしたと記録されている場合に限り、観点2の別実行記録に代えてよい。
 
-**`docs/spec/spec.md` / `docs/samples/` を変更した場合**: 本 companion の「生成物の再生成と自動ドリフト検査」に従う（再生成手続きの一次情報はそちら。ここには複製しない）。
-
 ## レビューの実施粒度
 
 原則（diff の規模に review の重さを合わせる）は `.pfdsl/bindings/pfd-ops.md`「このリポの作業規律」の「レビュー」と「PR と統合」が一次情報。
@@ -247,54 +245,10 @@ proposal 起草での「既存構造」は対象 spec の現行 frontmatter キ�
 更新漏れは通常の core test と CI で検出する。
 `.pfdsl/roadmap.pfdsl` / `.pfdsl/workflow.pfdsl` 等の運用 PFD を変更してもスナップショットは変化しない（fixture ベースのため）。
 
-## 生成物の再生成と自動ドリフト検査（gen-skill / gen-plugin / gen-samples / gen-readme-cli）
-
-### 何を変えたら何を実行するか
-
-- `docs/spec/spec.md` / `docs/samples/` を変えたら、`make gen-skill`（スキル `references/`）と `make gen-samples`（サンプルの `.dot` / README / `.svg`）を実行する。
-- `packages/cli/src/` の CLI コマンド定義を変えたら、`make gen-readme-cli`（README の `## CLI` セクション）を実行する。
-- 配布 skill・command・agent の正本、ルート指示・設定・hook の正本、`pfd-implementer` の正本、または gen-skill の入力を変えたら、`pnpm -r build && make gen-plugin` を実行する。
-- `install/` の生成元・テンプレートを変えたら `make gen-plugin` を実行する（`make gen-install` だけでは plugin 側が揃わない）。テンプレートを増減した場合は `scripts/lib/install-templates.mjs` の明示リストも更新する。
-
-`make gen-plugin` は Claude Code root の `plugin/pfdsl/`、Codex root の `plugin/pfdsl-codex/`、`CLAUDE.md`・`AGENTS.md`・`.agents/`・`.codex/`・`install/` をまとめて再生成する。
-dist が無いときは `node scripts/gen-plugin-dist-independent.mjs` を使えるが、`plugin/pfdsl/skills/pfdsl/SKILL.md` は再生成されない。
-`make gen-samples` の出力は決定論的なので、再生成された全ファイルの差分をそのまま stage してよい。
-`make gen-samples` / `make gen-skill` の出力は数百行に及ぶため、成否は終了コードで、変更は `git status --short docs/samples/ plugin/pfdsl/ plugin/pfdsl-codex/ AGENTS.md .agents/ .codex/` で確かめれば足りる。
-
-### 正本と生成物
-
-- 配布 skill・command・agent の正本は、`scripts/lib/harness-inventory.mjs` が宣言する `scripts/harness-template/skills`・`scripts/harness-template/commands`・`scripts/harness-template/agents` である。
-- ルート指示・設定・hook の正本は `scripts/root-instructions-template/INSTRUCTIONS.md`・`.claude/settings.json`・`hooks/` である。
-- `pfd-implementer` は `scripts/repo-agent-template/pfd-implementer.md` を正本とし、`.claude/agents/pfd-implementer.md` と `.codex/agents/pfd-implementer.toml` へ生成する。plugin には同梱しない。
-- `.claude/skills/pfd-ops/install/**` の生成元・生成器・向きは `pipeline.pfdsl` の `ops_install_sources >> gen_install -> ops_install_templates` が一次情報である。`install/` の一次情報は repo ルートの明示リストであり、中立テンプレートへ複製しない。
-- `.claude/skills/pfdsl` は中立生成物 `generated/skills/pfdsl` への symlink であり、編集先ではない。
-
-生成物（`plugin/`、`CLAUDE.md`・`AGENTS.md`・`.agents/`・`.codex/`、`.claude/skills`・`.claude/commands`・`.claude/agents` の配布対象と `pfd-implementer`、`install/`）は手編集しない。
-正本を直して同じコマンドで再生成する。
-ほかの手書きのメンテナ専用資産は既存の `.claude/` 正本に残す。
-Claude Code と Codex の異なる skill tree を単一の plugin root に同居させない（公式 Codex validator が root の `skills/` を固定するため）。
-
-### ドリフト検査とコミット
-
-再生成漏れは pre-commit（`scripts/lib/drift-gates.mjs`）、CI（`check-gen-plugin.yml`・`check-pfd-ops-sync.yml`・`test.yml`）、終端ゲート・`make push`・release（`scripts/check-generation.mjs`）が検出し、実行すべき再生成コマンドを印字する。
-自動 stage・自動コミットはされないので、生成元と生成物は同じコミットに入れる。
-コミット分割の規則は `.pfdsl/bindings/pfd-ops.md`「このリポの作業規律」の「レビュー」と「PR と統合」にあるコミット粒度ゲートが一次情報であり、このリポで該当する検査は `gen-plugin` と `gen-install` である。
-
-pre-commit は dist が無いか src より古いと、dist を読む検査を skip して note を出す。
-dist を読まない生成物の drift は、dist が古くても bulk gate が止める。
-skip は drift が無いことを意味しないので、コミット前に `pnpm -r build` を済ませて skip を解消してから判断する。
-
-**配布スキルの新規追加時の横断照合**: `scripts/check-skill-wiring.mjs`（`make check-docs` と CI が実行）が、図に宣言された手書きの同梱 artifact の生成元と、`pipeline.pfdsl` の `gen_plugin` への配送経路の欠落を file:line で報告する。
-`gen_plugin` への到達は図に宣言された同梱の手書き artifact に、workflow 側の producer は `workflow.pfdsl` が整備対象として宣言する artifact にだけ要求する。
-command 正本は `ops_skill_general`・`retro_skill`・`ecosystem_skill` の location に含め、`maintain_distributed_prompt_assets` が整備する。
-manifest への所属だけでは図の参加者にならず、未宣言の配布資産に artifact 登録を要求しない。
-図への参加は pfd-ops の成果物の門番の基準で判断する。
-
-### 図の分担と終端の扱い（ADR-0035）
+## 図の分担と終端の扱い（ADR-0035）
 
 判断を含まない生成・公開の変換（`make gen-skill` / `make gen-install` / `make gen-plugin` / `make gen-samples`、release request 以降の tag push・npm publish・vsix 生成・marketplace アップロード）は `pipeline.pfdsl` が持つ。
 `workflow.pfdsl` に残るのは release kind ごとの公開判断（`decide_cli_release` / `decide_libraries_release` / `decide_vscode_release`）までで、判断出力は3種の release request として `pipeline.pfdsl` へ渡す。
-生成コマンドの手続きと drift 検査の散文はこの companion が持つ。
 
 `workflow.pfdsl` の生成の一次ソースは、消費エッジが `pipeline.pfdsl` にあるため `graph io` では終端として報告される。
 これらに `todo` プレースホルダの消費者を立てない（ADR-0035 が解消した二重モデル化を作り直すため）。
@@ -365,7 +319,7 @@ release runner の `migration-guide` ゲートは、CLI/plugin の公開で `doc
 `references/work-cycle.md`「成果物の門番」の後続側判定では、手段であり後続門番を要さないものとして扱う。
 
 **この手順は配布しない。**
-`.claude/skills/distribution-review/` は repo-local であり、「配布スキルの新規追加時の横断照合」の対象外である（`pipeline.pfdsl` の `gen_plugin` 入力エッジに足さない）。
+`.claude/skills/distribution-review/` は repo-local であり、`scripts/check-skill-wiring.mjs` の横断照合の対象外である（`pipeline.pfdsl` の `gen_plugin` 入力エッジに足さない）。
 `spec_stress_skill` / `vscode_ext_debug_skill` と同じく、各 artifact の producer 関係にだけ現れる。
 
 ## 新 frontmatter フィールド追加時の sample 追加
@@ -415,7 +369,7 @@ agent 定義の追加は通常再起動なしに使えるが、ディレクト�
 **1. agent の選択。** 実装だけを委譲するなら `pfd-implementer`（`tools:` に `mcp__github__*` を含まない）。
 `general-purpose` は `tools: *` で GitHub MCP を丸ごと持つので、実装委譲には使わない。
 呼び出し元が割り当てた worktree で起動し、PR 作成までを一気通貫でやらせる場合のみ `issue-worker` を使う。
-`pfd-implementer` はこのリポ専用の生成 agent であり、plugin には同梱しない。正本と生成先は「生成物の再生成と自動ドリフト検査」を参照する。
+`pfd-implementer` はこのリポ専用の生成 agent であり、plugin には同梱しない。
 
 **2. 戻り時の確認。** `git log origin/<branch>..HEAD` と open PR 一覧を突合する。
 subagent の push を拒否する repo hook や permission deny は置かない。
