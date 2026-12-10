@@ -230,14 +230,6 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 			}
 		}
 		await t.test(
-			"Go to Line is available through the production entry",
-			async () => {
-				await withEditors("# navigation\na >> p -> b\n", async (create) => {
-					assert.ok(create().getAction("editor.action.gotoLine"));
-				});
-			},
-		);
-		await t.test(
 			"Monaco keeps one context-menu Go to Definition and a Quick Access action",
 			async () => {
 				await withEditors(
@@ -506,26 +498,6 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 					assert.equal(tab.getProblemCount(), count);
 					assert.equal(tab.getDiagnosticsSummary(), summary);
 				});
-			},
-		);
-		await t.test(
-			"the Go to Line documentation does not claim to replace an unimported action",
-			() => {
-				const readme = readFileSync(join(packageRoot, "README.md"), "utf8");
-				const language = readFileSync(
-					join(packageRoot, "src/language.ts"),
-					"utf8",
-				);
-				assert.equal(
-					/Expand Line Selection/.test(readme),
-					false,
-					"README does not name an unimported action",
-				);
-				assert.equal(
-					/Expand Line Selection/.test(language),
-					false,
-					"language setup comment matches imported contributions",
-				);
 			},
 		);
 		await t.test(
@@ -2180,22 +2152,6 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 				});
 			},
 		);
-		await t.test("Shift+F10 has a controller and command", () => {
-			const contributions =
-				host.EditorExtensionsRegistry.getEditorContributions().map((c) => c.id);
-			const actions = host.EditorExtensionsRegistry.getEditorActions().map(
-				(a) => a.id,
-			);
-			assert.ok(contributions.includes("editor.contrib.contextmenu"));
-			assert.ok(actions.includes("editor.action.showContextMenu"));
-		});
-		await t.test("F1 has the standalone command-palette action", () => {
-			assert.ok(
-				host.EditorExtensionsRegistry.getEditorActions().some(
-					(a) => a.id === "editor.action.quickCommand",
-				),
-			);
-		});
 		await t.test(
 			"the real editor exposes selection actions through its rendered context menu",
 			async () => {

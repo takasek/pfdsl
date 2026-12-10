@@ -29,6 +29,12 @@ jobs:
 
       - run: pnpm -r build
 
+      - name: Standalone command palette and Go to Line in Chrome
+        run: node packages/standalone/test/goto-line-browser.mjs
+
+      - name: Standalone pane layout and editor interactions in Chrome
+        run: node packages/standalone/test/usability-browser.mjs
+
       - run: pnpm -r typecheck
 
       - run: pnpm -r test

@@ -4,10 +4,6 @@ import test from "node:test";
 import { createHarness, FakeNative } from "./helpers/lifecycle-harness.mjs";
 
 const { startHost } = await createHarness("narrow-window");
-const styles = readFileSync(
-	new URL("../src/style.css", import.meta.url),
-	"utf8",
-);
 const tauri = JSON.parse(
 	readFileSync(
 		new URL("../src-tauri/tauri.conf.json", import.meta.url),
@@ -137,25 +133,6 @@ test("opening a folder below the threshold keeps it collapsed until width return
 	} finally {
 		await host.finish();
 	}
-});
-
-test("editor minimum width and max width reserve preview and divider", () => {
-	assert.match(styles, /--editor-min-width:\s*440px/);
-	assert.match(styles, /--preview-min-width:\s*260px/);
-	assert.match(styles, /--workspace-divider-width:\s*6px/);
-	const editorRule = styles.match(/\.editor\s*\{([^}]*)\}/s)?.[1];
-	const previewRule = [
-		...styles.matchAll(/\.preview-column\s*\{([^}]*)\}/gs),
-	].at(-1)?.[1];
-	assert.ok(editorRule);
-	assert.ok(previewRule);
-	assert.match(editorRule, /min-width:\s*var\(--editor-min-width\)/);
-	const maxWidth = editorRule.match(/max-width:\s*calc\(([\s\S]*?)\);/)?.[1];
-	assert.equal(
-		maxWidth?.replace(/\s+/g, " ").trim(),
-		"100% - var(--preview-min-width) - var(--workspace-divider-width)",
-	);
-	assert.match(previewRule, /min-width:\s*var\(--preview-min-width\)/);
 });
 
 test("the main native window declares a 706px minimum width", () => {

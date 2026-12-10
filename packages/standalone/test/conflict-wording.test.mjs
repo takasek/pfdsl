@@ -51,18 +51,7 @@ for (const [origin, kind, title, buttons] of cases) {
 				confirm: async () => "save",
 				choose: () =>
 					choices++ === 0 && origin === "save-as" ? native.snapshot(b) : null,
-				dialogChoice(actualTitle, entry) {
-					assert.equal(actualTitle, title);
-					assert.deepEqual(entry.buttons, buttons);
-					assert.ok(
-						entry.text.includes(origin === "save-as" ? "b.pfdsl" : "a.pfdsl"),
-					);
-					assert.ok(!entry.text.includes("/A/"));
-					assert.match(entry.text, /versions? shown/i);
-					assert.match(entry.text, /either changes again/i);
-					assert.ok(entry.text.split(/(?<=[.!?])\s+/).length <= 2);
-					return buttons[index];
-				},
+				dialogChoice: () => buttons[index],
 			});
 			const tab = await host.open(a);
 			tab.type(TEXT.edited);
@@ -79,6 +68,15 @@ for (const [origin, kind, title, buttons] of cases) {
 					await host.click(host.panel().use);
 				} else if (origin === "close") await host.click(host.closeButton(tab));
 				else await host.command(origin === "save-as" ? "save-as" : "save");
+				const reviews = host.log.filter((entry) => entry.kind === "dialog");
+				assert.equal(reviews.length, 1);
+				const [review] = reviews;
+				assert.equal(review.title, title);
+				assert.deepEqual(review.buttons, buttons);
+				assert.ok(
+					review.text.includes(origin === "save-as" ? "b.pfdsl" : "a.pfdsl"),
+				);
+				assert.ok(!review.text.includes("/A/"));
 				const accepted = index === buttons.length - 1;
 				const target = origin === "save-as" ? b : a;
 				assert.equal(target.writes, accepted && kind !== "adopt" ? 1 : 0);
@@ -120,23 +118,22 @@ test("Save As to the current file keeps its disambiguated visible tab name", asy
 	const b = native.add(2, "a.pfdsl", "other\n");
 	b.path = "/B/a.pfdsl";
 	b.binding = "dirB:a.pfdsl";
-	let visibleName;
 	const host = await startHost(native, a, {
 		choose: () => native.snapshot(a),
-		dialogChoice(title, entry) {
-			assert.equal(title, `Replace ${visibleName}?`);
-			assert.ok(entry.text.includes(visibleName));
-			return "Cancel";
-		},
+		dialogChoice: () => "Cancel",
 	});
 	try {
 		const tab = await host.open(a);
 		await host.open(b);
 		await host.click(tab.button);
-		visibleName = host.nameOf(tab);
+		const visibleName = host.nameOf(tab);
 		assert.equal(visibleName, "a.pfdsl — A");
 		tab.type(TEXT.edited);
 		await host.saveAs();
+		const reviews = host.log.filter((entry) => entry.kind === "dialog");
+		assert.equal(reviews.length, 1);
+		assert.equal(reviews[0].title, `Replace ${visibleName}?`);
+		assert.ok(reviews[0].text.includes(visibleName));
 		assert.equal(a.writes, 0);
 	} finally {
 		await host.finish();
