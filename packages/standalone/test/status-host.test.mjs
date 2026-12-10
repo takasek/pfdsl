@@ -9,6 +9,61 @@ import {
 
 const { startHost } = await createHarness("status-ui");
 
+test("export batches survive closing their tabs and dismiss independently", async () => {
+	const native = new FakeNative();
+	const a = native.add(1, "a.pfdsl", "a");
+	const b = native.add(2, "b.pfdsl", "b");
+	const host = await startHost(native, a);
+	try {
+		const first = await host.open(a);
+		first.exportResults("a.pfdsl", 1, [
+			{ format: "svg", status: "saved", savedPath: "/out/a.svg", warnings: [] },
+		]);
+		const second = await host.open(b);
+		await host.command("close-tab");
+		assert.equal(host.isOpen(second), false);
+		second.exportResults("b.pfdsl", 3, [
+			{
+				format: "pdf",
+				status: "write-failed",
+				error: "Disk full",
+				warnings: [],
+			},
+		]);
+		await host.command("close-tab");
+		assert.equal(host.isOpen(first), false);
+		const panel = host.query(".export-results");
+		const [saved, failed] = panel.querySelectorAll("h2");
+		assert.ok(
+			saved && failed,
+			"Both batches must remain visible after their tabs close",
+		);
+		assert.match(saved.textContent, /a\.pfdsl.*\b1\b/);
+		assert.match(failed.textContent, /b\.pfdsl.*\b3\b/);
+		assert.match(
+			saved.parentElement.querySelector("li").textContent,
+			/\/out\/a\.svg/,
+		);
+		assert.match(
+			failed.parentElement.querySelector("li").textContent,
+			/Disk full/,
+		);
+		failed.parentElement.querySelector("button").click();
+		assert.equal(failed.isConnected, false);
+		assert.equal(saved.isConnected, true);
+		saved.parentElement.querySelector("button").click();
+		assert.equal(host.query(".export-results"), null);
+		const reopened = await host.open(a);
+		reopened.exportResults("a.pfdsl", 4, []);
+		assert.match(
+			host.query(".export-results h2").textContent,
+			/a\.pfdsl.*\b4\b/,
+		);
+	} finally {
+		await host.finish();
+	}
+});
+
 test("F1 recovery read failures name the Save As target", async () => {
 	const native = new FakeNative();
 	const a = native.add(1, "x/a.pfdsl", "a");

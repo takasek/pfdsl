@@ -6,6 +6,9 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { build, JSDOM, menuStub, root } from "./helpers/host-bundle.mjs";
 
+// The native API stub settles its queued writes within the current turn.
+const flush = () => new Promise(setImmediate);
+
 async function bundle(name, source, stub, run) {
 	const temporary = mkdtempSync(join(tmpdir(), `pfdsl-1444-${name}-`));
 	try {
@@ -37,7 +40,7 @@ async function bundle(name, source, stub, run) {
 	}
 }
 
-test("native menu keeps stale diagram view commands enabled while Connections and Export stay disabled", async () => {
+test("menu commands follow live, stale and unavailable diagrams across updates", async () => {
 	globalThis.reviewMenuItems = [];
 	try {
 		await bundle(
@@ -51,28 +54,46 @@ test("native menu keeps stale diagram view commands enabled while Connections an
 					assert.fail,
 				);
 				try {
-					menu.update({
-						busy: false,
-						document: true,
-						save: true,
-						folder: false,
-						sidebar: false,
-						diagram: false,
-						diagramView: true,
-						definition: false,
-					});
-					for (let i = 0; i < 500; i++) await Promise.resolve();
-					const item = (id) =>
-						globalThis.reviewMenuItems.find((entry) => entry.id === id);
-					for (const id of ["fit-graph", "actual-size", "zoom-in", "zoom-out"])
-						assert.equal(item(id).enabled, true, id);
-					assert.equal(item("node-actions-toggle").enabled, false);
-					const exports = globalThis.reviewMenuItems.filter((entry) =>
-						entry.id?.startsWith("pfdsl.export."),
-					);
-					assert.ok(exports.length > 0);
-					for (const entry of exports)
-						assert.equal(entry.enabled, false, entry.id);
+					const view = ["fit-graph", "actual-size", "zoom-in", "zoom-out"];
+					const editable = [
+						"node-actions-toggle",
+						...["dot", "svg", "pdf", "png", "tsv", "all"].map(
+							(format) => `pfdsl.export.${format}`,
+						),
+					];
+					for (const [diagramView, diagram] of [
+						[true, true],
+						[true, false],
+						[false, false],
+						[false, true],
+					]) {
+						menu.update({
+							busy: false,
+							document: true,
+							save: true,
+							folder: false,
+							sidebar: false,
+							definition: false,
+							diagramView,
+							diagram,
+						});
+						await flush();
+						for (const [commands, enabled] of [
+							[view, diagramView],
+							[editable, diagram],
+						]) {
+							for (const id of commands) {
+								const item = globalThis.reviewMenuItems.find(
+									(entry) => entry.id === id,
+								);
+								assert.equal(
+									item?.enabled,
+									enabled,
+									`${id} when diagramView=${diagramView}, diagram=${diagram}`,
+								);
+							}
+						}
+					}
 				} finally {
 					menu.dispose();
 				}
@@ -123,9 +144,6 @@ test("Open Recent labels files and folders, clears through dispatch and follows 
 					(target) => opened.push(target),
 					(error) => errors.push(error),
 				);
-				const flush = async () => {
-					for (let i = 0; i < 1000; i++) await Promise.resolve();
-				};
 				const state = {
 					busy: false,
 					document: false,
@@ -207,9 +225,6 @@ test("native menu registers stable commands, applies document/busy/capability st
 				);
 				const item = (id) =>
 					globalThis.reviewMenuItems.find((x) => x.id === id);
-				const flush = async () => {
-					for (let i = 0; i < 500; i++) await Promise.resolve();
-				};
 				menu.update({
 					busy: false,
 					document: false,
@@ -307,9 +322,6 @@ test("native menu reaches export, navigation, problems and comparison from the m
 					() => {},
 					(error) => assert.fail(String(error)),
 				);
-				const flush = async () => {
-					for (let i = 0; i < 500; i++) await Promise.resolve();
-				};
 				const all = globalThis.reviewMenuItems;
 				const app = all.find((x) => x.appMenu);
 				const submenu = (parent, text) =>
@@ -412,9 +424,6 @@ test("native menu skips unchanged properties and coalesces states arriving durin
 					() => {},
 					(error) => errors.push(error),
 				);
-				const flush = async () => {
-					for (let i = 0; i < 5000; i++) await Promise.resolve();
-				};
 				const state = {
 					busy: false,
 					document: true,
