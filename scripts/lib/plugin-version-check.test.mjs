@@ -36,36 +36,23 @@ function manifestText(entries) {
 }
 
 describe("computeManifestAggregateHash", () => {
-	it("matches the pre-#1264 aggregate definition: sha256 of path + \\0 + hex + \\n per entry, in path order", () => {
-		const entries = [
-			{ path: "a.md", hex: hexOf("a") },
-			{ path: "b.md", hex: hexOf("b") },
-		];
-		const text = manifestText(entries);
-		const expected = createHash("sha256");
-		for (const { path, hex } of entries) {
-			expected.update(path);
-			expected.update("\0");
-			expected.update(hex);
-			expected.update("\n");
+	it("identifies the same entries across path order and checkout line endings", () => {
+		const a = { path: "a.md", hex: hexOf("a") };
+		const b = { path: "b.md", hex: hexOf("b") };
+		// Existing installs use the pre-#1264 path-ordered aggregate for this bundle.
+		const expected =
+			"a368ac3f49fe890f9073fda18bb82c467a4d3dae8b1e41402a71c3b1a6de51d0";
+		for (const entries of [
+			[a, b],
+			[b, a],
+		]) {
+			const text = manifestText(entries);
+			assert.equal(computeManifestAggregateHash(text), expected);
+			assert.equal(
+				computeManifestAggregateHash(text.replaceAll("\n", "\r\n")),
+				expected,
+			);
 		}
-		assert.equal(computeManifestAggregateHash(text), expected.digest("hex"));
-	});
-
-	// A plugin cache cloned with core.autocrlf=true holds the manifest with CRLF
-	// line endings; the digests it records are unchanged, so it still identifies
-	// the same bundle as the LF text served from upstream.
-	it("gives CRLF text the same aggregate as the LF text it was converted from", () => {
-		const text = manifestText([
-			{ path: "a.md", hex: hexOf("a") },
-			{ path: "b.md", hex: hexOf("b") },
-		]);
-		const aggregate = computeManifestAggregateHash(text);
-		assert.notEqual(aggregate, null);
-		assert.equal(
-			computeManifestAggregateHash(text.replaceAll("\n", "\r\n")),
-			aggregate,
-		);
 	});
 
 	it("returns null for an empty manifest", () => {
@@ -88,9 +75,19 @@ describe("computeManifestAggregateHash", () => {
 		assert.equal(computeManifestAggregateHash(bad), null);
 	});
 
-	it("returns null when the digest is not 64 lowercase hex characters", () => {
-		const bad = "not-hex-at-all-and-way-too-short  a.md\n";
-		assert.equal(computeManifestAggregateHash(bad), null);
+	it("rejects digests with the wrong length, case or alphabet", () => {
+		for (const digest of [
+			"a".repeat(63),
+			"a".repeat(65),
+			"A".repeat(64),
+			"g".repeat(64),
+		]) {
+			assert.equal(
+				computeManifestAggregateHash(`${digest}  a.md\n`),
+				null,
+				digest,
+			);
+		}
 	});
 
 	it("returns null when the digest and path are not separated by two spaces", () => {
