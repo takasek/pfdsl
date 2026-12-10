@@ -160,7 +160,7 @@ PFD は選択結果と criteria を実行側へ渡し、着手する出力 artif
 - 作業中に判明した入力・出力・依存関係と、モデルの node・edge・境界が一致する。
 - `graph io` の `terminals` と `externalTerminals` に、消費者を欠く手段成果物や不適切な外部宣言がない。
 - 格納先・生成方式・配送経路の変更が、採用済みの各 PFD とその構造的 companion の記述に反映されている。
-- 変更した全 PFD が `check` を通り、明示参照も外部コンテキストもない原稿では変更したローカル `location:` を `meta check-links <file>` で確認している。URL の到達性と断片識別子は、この検査の保証に含めない。
+- 変更した全 PFD が `check` を通り、明示参照も外部コンテキストもない原稿では変更したローカル `location:` を `meta check-links <file>` で確認している。URL の到達性と断片識別子は、この検査の保証に含めない。done でない artifact がまだ作られていない出力の予定先を指す欠落は想定どおりであり、不合格にするのは done の artifact と process の `location:` の欠落である。
 - `baseRef`、artifact の `ref`、外部コンテキストのいずれかがある原稿では、pfdsl スキルの snapshot check に従って必要な各 `location:` を確認する。明示参照のないパスは外部コンテキストの `basis` に照らす。通常ファイルが要件なら、同じ版でファイル種別も確認する。参照先の根拠が不足する場合は未確認として報告する。
 - 採用した backend の対応関係と、binding の「PFD 固有の追加ゲート」の該当条件を満たす。
 
