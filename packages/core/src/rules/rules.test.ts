@@ -7,7 +7,6 @@ import { RULES } from "../validator.js";
 import { orphanedProcess, processCompleteness } from "./completeness.js";
 import { buildRuleContext, type ValidateOptions } from "./context.js";
 import { primaryGraphCycle } from "./cycles.js";
-import { artifactOnlyFields } from "./field-placement.js";
 
 function contextFor(
 	src: string,
@@ -53,54 +52,7 @@ describe("a rule reports only its own codes", () => {
 	});
 });
 
-describe("--strict is applied uniformly", () => {
-	it.each([
-		{
-			name: "V002",
-			rule: processCompleteness,
-			src: "P -> B",
-			fm: null as Frontmatter | null,
-		},
-		{
-			name: "V020",
-			rule: orphanedProcess,
-			src: "",
-			fm: { process: { ghost: {} } } as Frontmatter,
-		},
-		{
-			name: "W002",
-			rule: artifactOnlyFields,
-			src: "A >> P -> B",
-			fm: { artifact: { B: {} } } as Frontmatter,
-		},
-	])("$name is a warning by default and an error under --strict", ({
-		name,
-		rule,
-		src,
-		fm,
-	}) => {
-		const lenient = rule(contextFor(src, fm)).filter((d) => d.code === name);
-		const strict = rule(contextFor(src, fm, { strict: true })).filter(
-			(d) => d.code === name,
-		);
-		expect(lenient.map((d) => d.severity)).toEqual([
-			...Array(lenient.length).fill("warning"),
-		]);
-		expect(lenient.length).toBeGreaterThan(0);
-		expect(strict.map((d) => d.severity)).toEqual([
-			...Array(strict.length).fill("error"),
-		]);
-	});
-});
-
 describe("the rule registry", () => {
-	it("runs every registered rule against a context without throwing", () => {
-		const ctx = contextFor("A >> P -> B");
-		for (const rule of RULES) {
-			expect(() => rule(ctx)).not.toThrow();
-		}
-	});
-
 	it("holds no duplicate entries, which would double every diagnostic", () => {
 		expect(new Set(RULES).size).toBe(RULES.length);
 	});

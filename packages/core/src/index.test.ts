@@ -381,7 +381,6 @@ describe("public API", () => {
 
 		it("does not throw when the fences are well-formed but the YAML content is invalid (FM002)", () => {
 			const src = "---\n: bad: yaml\n---\na >> P -> b\n";
-			expect(() => format(src)).not.toThrow();
 			const { output, diagnostics } = format(src);
 			expect(output).toContain(": bad: yaml");
 			expect(diagnostics.some((d) => d.code === "FM002")).toBe(true);
@@ -500,23 +499,16 @@ describe("public API", () => {
 		expect(output.trimEnd().endsWith("isolated_x")).toBe(true);
 	});
 
-	describe("parse() immutability", () => {
-		it("does not mutate token positions: re-parse returns identical line numbers", () => {
-			const src = "---\nartifact:\n  a: {}\n---\na >> P -> b\n";
-			const r1 = parse(src);
-			const r2 = parse(src);
-			expect(r1.document.statements[0]?.start.line).toBe(
-				r2.document.statements[0]?.start.line,
-			);
-		});
+	it("reports the statement's source line after frontmatter", () => {
+		const src = "---\nartifact:\n  a: {}\n---\na >> P -> b\n";
+		expect(parse(src).document.statements[0]?.start.line).toBe(5);
+	});
 
-		it("does not mutate the token array passed from lex: token.start.line is unchanged after parse", () => {
-			const body = "a >> P -> b\n";
-			const { tokens } = lex(body);
-			const lineBeforeParse = tokens[0]?.start.line ?? -1;
-			parseTokens(tokens);
-			expect(tokens[0]?.start.line).toBe(lineBeforeParse);
-		});
+	it("preserves its caller's lexer tokens while parsing", () => {
+		const { tokens } = lex("a >> P -> b\n");
+		const original = structuredClone(tokens);
+		parseTokens(tokens);
+		expect(tokens).toEqual(original);
 	});
 
 	describe("resolveMeta", () => {

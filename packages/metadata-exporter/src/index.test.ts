@@ -31,13 +31,12 @@ describe("toTsv", () => {
 				owner: undefined,
 			},
 		];
-		const tsv = toTsv(records);
-		const lines = tsv.split("\n").filter(Boolean);
-		expect(lines[0]).toBe("kind\tid\tlabel\tdescription\tstatus\ttags\towner");
-		expect(lines[1]).toBe(
+		expect(toTsv(records).split("\n")).toEqual([
+			"kind\tid\tlabel\tdescription\tstatus\ttags\towner",
 			"artifact\treq\t要件\tユーザー要件\tdone\tcore,backend\talice",
-		);
-		expect(lines[2]).toBe("process\tbuild\t\t\t\t\t");
+			"process\tbuild\t\t\t\t\t",
+			"",
+		]);
 	});
 
 	it("escapes tabs and newlines in values", () => {
@@ -130,19 +129,12 @@ req >> build
 		expect(rec.status).toBeUndefined();
 	});
 
-	it("returns undefined for missing frontmatter fields", () => {
-		const { graph, frontmatter } = buildFromSource("req >> build\n");
-		const records = extractMetadata(graph, frontmatter);
-		for (const r of records) {
-			expect(r.label).toBeUndefined();
-			expect(r.description).toBeUndefined();
-		}
-	});
-
-	it("handles null frontmatter", () => {
+	it("returns records without labels or descriptions for nodes without frontmatter", () => {
 		const { graph } = buildFromSource("req >> build\n");
-		const records = extractMetadata(graph, null);
-		expect(records).toHaveLength(2);
+		expect(extractMetadata(graph, null)).toMatchObject([
+			{ id: "build", label: undefined, description: undefined },
+			{ id: "req", label: undefined, description: undefined },
+		]);
 	});
 
 	it("skips group nodes (containers, not rows)", () => {
