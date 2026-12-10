@@ -30,7 +30,7 @@ export function isAbsolutePath(value: string): boolean {
  */
 export function resolveRefPath(fromFile: string, ref: string): RefResult {
 	if (isUrlLike(ref)) return { ok: false, reason: "url" };
-	if (ref.startsWith("/")) return { ok: false, reason: "absolute" };
+	if (isAbsolutePath(ref)) return { ok: false, reason: "absolute" };
 	return { ok: true, path: resolve(dirname(fromFile), ref) };
 }
 
