@@ -47,6 +47,13 @@ describe("wrapLabel", () => {
 		expect(wrapLabel("one two three", 50)).toBe("one two\nthree");
 	});
 
+	it("preserves leading and repeated spaces around word breaks", () => {
+		const text = "  one two  three";
+		const wrapped = wrapLabel(text, 50);
+		expect(wrapped).toContain("\n");
+		expect(wrapped.replaceAll("\n", " ")).toBe(text);
+	});
+
 	it("splits a token with no break opportunity rather than overflowing", () => {
 		const wrapped = wrapLabel("averylongtokenwithnobreaks", 40);
 		expect(wrapped).toContain("\n");
@@ -81,18 +88,24 @@ describe("wrapLabel", () => {
 
 	describe("Japanese line-breaking rules", () => {
 		it.each([
-			["設計、実装", 28, "\n、"],
-			["図（原案）", 28, "\n）"],
-			["図（原案）", 42, "（\n"],
-		] as const)("wraps %s without detaching punctuation", (text, width, forbidden) => {
+			["設計、実装", 28],
+			["図（原案）", 28],
+			["図（原案）", 42],
+			["案「【原稿】」続", 28],
+			["（（原案））続", 14],
+			["図（ X案）", 35],
+			["図（案） （改訂）", 25],
+			["図[A]  図", 20],
+			["図[A] ", 20],
+			["設計（案）?続", 50],
+			["図（𠮷田）", 14],
+		] as const)("wraps %s at width %i without detaching punctuation", (text, width) => {
 			const wrapped = wrapLabel(text, width);
 			expect(wrapped).toContain("\n");
-			expect(wrapped.replaceAll("\n", "")).toBe(text);
-			expect(wrapped).not.toContain(forbidden);
-		});
-
-		it.fails("keeps an opening bracket with the following text when it just fits at the edge", () => {
-			expect(wrapLabel("図（原案）", 28)).not.toContain("（\n");
+			expect([...wrapped].filter((char) => char !== "\n")).toEqual([...text]);
+			expect(wrapped).not.toMatch(/\n[、）」】?\]]/u);
+			expect(wrapped).not.toMatch(/[[（「【]\s*\n/u);
+			expect(wrapped.split("\n").map((line) => line.trim())).not.toContain("");
 		});
 
 		it("prefers a later break over one that would leave a very short line", () => {
