@@ -153,7 +153,7 @@ Declare a new group under `group:` before moving nodes into it: a `group:` value
 
 | 局面 | 読む場所 |
 |---|---|
-| status 更新・読解・小編集 | 本文で完結（references 不要） |
+| 読解・小編集 | 本文で完結（references 不要） |
 | 特定の構文・フィールドの書き方 | `references/samples.md`（機能別の最小例） |
 | 新規 PFD の執筆・設計判断 | `references/quality-guide.md`（必読）+ `references/examples.md`（実戦ドメインの設計パターン。先頭の Index で該当例の行範囲を特定し、そこだけ Read する） |
 | check エラーの対処 | `pfdsl explain <code>`（例: V021）でコード→節番号+一行要約を即時解決。節本文が要る場合のみフォールバックとして `references/spec.md` をエラーコードで grep（ヒット先は制約・エラー方針のいずれか） |
