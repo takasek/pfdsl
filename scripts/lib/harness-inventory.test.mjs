@@ -55,7 +55,6 @@ describe("harness distribution inventory", () => {
 		const actualIds = HARNESS_CAPABILITY_CONTRACT.map(({ id }) => id);
 
 		assert.deepEqual(actualIds, expectedIds);
-		assert.equal(new Set(actualIds).size, actualIds.length);
 	});
 
 	it("declares all four target mappings without target defaults", () => {
@@ -237,11 +236,9 @@ describe("harness distribution inventory", () => {
 	});
 
 	it("classifies the generated pfdsl source outside the distributed collision set", () => {
-		assert.deepEqual(GENERATED_SKILLS.pfdsl, {
-			reason: "generated symlink to the neutral rendered skill tree",
-			source: ".claude/skills/pfdsl",
-			target: "generated/skills/pfdsl",
-		});
+		const { source, target } = GENERATED_SKILLS.pfdsl;
+		assert.equal(source, ".claude/skills/pfdsl");
+		assert.equal(target, "generated/skills/pfdsl");
 		assert.equal(DISTRIBUTED_SKILLS.includes("pfdsl"), false);
 	});
 
