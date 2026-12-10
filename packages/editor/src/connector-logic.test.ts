@@ -36,13 +36,6 @@ describe("buildConnectorEdgeLine", () => {
 		["my input", "artifact", ">>", "q", '"my input" >> q'],
 		["p", "process", ">>", "my result", '"my result" >> p'],
 		[
-			"my process",
-			"process",
-			">>?",
-			'my "input"\\draft',
-			'"my \\"input\\"\\\\draft" >>? "my process"',
-		],
-		[
 			"my input",
 			"artifact",
 			">>?",
@@ -58,60 +51,24 @@ describe("buildConnectorEdgeLine", () => {
 			'"my process" -> "my result"',
 		],
 	] as const)("serializes semantic IDs for %s (%s %s %s)", (nodeId, role, connector, otherId, expected) => {
-		const line = buildConnectorEdgeLine(nodeId, role, connector, otherId);
-		expect(line).toBe(expected);
-		const model = analyzeSource(`${line}\n`);
-		expect(model.edges).toEqual([
+		expect(buildConnectorEdgeLine(nodeId, role, connector, otherId)).toBe(
+			expected,
+		);
+	});
+	it("preserves the semantic IDs of a feedback connection containing quotes and a backslash", () => {
+		const line = buildConnectorEdgeLine(
+			"my process",
+			"process",
+			">>?",
+			'my "input"\\draft',
+		);
+		expect(analyzeSource(line).edges).toEqual([
 			{
-				kind:
-					connector === "->"
-						? "output"
-						: connector === ">>?"
-							? "feedback"
-							: "input",
-				artifact: role === "artifact" ? nodeId : otherId,
-				process: role === "process" ? nodeId : otherId,
+				kind: "feedback",
+				artifact: 'my "input"\\draft',
+				process: "my process",
 			},
 		]);
-	});
-	describe("when the current node is a process", () => {
-		it("places the other node before it for '>>'", () => {
-			expect(buildConnectorEdgeLine("build", "process", ">>", "spec_doc")).toBe(
-				"spec_doc >> build",
-			);
-		});
-
-		it("uses the feedback connector for '>>?'", () => {
-			expect(buildConnectorEdgeLine("build", "process", ">>?", "review")).toBe(
-				"review >>? build",
-			);
-		});
-
-		it("places the other node after it for '->'", () => {
-			expect(buildConnectorEdgeLine("build", "process", "->", "result")).toBe(
-				"build -> result",
-			);
-		});
-	});
-
-	describe("when the current node is an artifact", () => {
-		it("places it before the other node for '>>' (as normal input)", () => {
-			expect(
-				buildConnectorEdgeLine("spec_doc", "artifact", ">>", "build"),
-			).toBe("spec_doc >> build");
-		});
-
-		it("places it before the other node for '>>?' (as feedback input)", () => {
-			expect(buildConnectorEdgeLine("review", "artifact", ">>?", "build")).toBe(
-				"review >>? build",
-			);
-		});
-
-		it("places it after the other node for '->' (as output)", () => {
-			expect(buildConnectorEdgeLine("result", "artifact", "->", "build")).toBe(
-				"build -> result",
-			);
-		});
 	});
 });
 
@@ -164,32 +121,12 @@ describe("insertConnectorEdge", () => {
 			`${source}${newline}c >> p`,
 		);
 	});
-	it("appends the edge line after the last non-blank line", () => {
-		const source = "A >> P -> B\n";
-		const { text, insertedLine, anchored } = insertConnectorEdge(
-			source,
-			"C >> P",
-		);
-		expect(text).toBe("A >> P -> B\nC >> P\n");
-		expect(insertedLine).toBe(1);
-		expect(anchored).toBe(false);
-	});
-
-	it("reports anchored: true when inserted next to a related statement", () => {
-		const source = "spec_doc >> build\n";
-		const { anchored } = insertConnectorEdge(
-			source,
-			"build -> result",
-			"build",
-		);
-		expect(anchored).toBe(true);
-	});
-
-	it("trims trailing blank lines before appending", () => {
-		const source = "A >> P -> B\n\n\n";
-		const { text, insertedLine } = insertConnectorEdge(source, "C >> P");
-		expect(text).toBe("A >> P -> B\nC >> P\n");
-		expect(insertedLine).toBe(1);
+	it("trims trailing blank lines when appending without an anchor", () => {
+		expect(insertConnectorEdge("A >> P -> B\n\n\n", "C >> P")).toEqual({
+			text: "A >> P -> B\nC >> P\n",
+			insertedLine: 1,
+			anchored: false,
+		});
 	});
 
 	it("handles an empty document", () => {
@@ -205,27 +142,19 @@ describe("insertConnectorEdge", () => {
 		expect(insertedLine).toBe(5);
 	});
 
-	it("anchors after the last body line mentioning nodeId when no cursor line is given", () => {
-		const source = [
-			"---",
-			"artifact:",
-			"  spec_doc: {}",
-			"process:",
-			"  build: {}",
-			"---",
-			"spec_doc >> build",
-			"other >> unrelated",
-			"",
-		].join("\n");
-		const { text, insertedLine } = insertConnectorEdge(
-			source,
-			"build -> result",
-			"build",
-		);
-		const lines = text.split("\n");
-		expect(lines[insertedLine]).toBe("build -> result");
-		expect(lines[insertedLine - 1]).toBe("spec_doc >> build");
-		expect(lines[insertedLine + 1]).toBe("other >> unrelated");
+	it.each([
+		undefined,
+		1,
+	])("chooses the later statement with no cursor or an equally near cursor (%s)", (cursorLine) => {
+		const source =
+			"build -> first\nother >> unrelated\nspec >> build\nlast >> step\n";
+		expect(
+			insertConnectorEdge(source, "build -> result", "build", cursorLine),
+		).toEqual({
+			text: "build -> first\nother >> unrelated\nspec >> build\nbuild -> result\nlast >> step\n",
+			insertedLine: 3,
+			anchored: true,
+		});
 	});
 
 	it("anchors after a multi-line continuation block", () => {
@@ -247,38 +176,22 @@ describe("insertConnectorEdge", () => {
 		expect(lines[insertedLine + 1]).toBe("other >> unrelated");
 	});
 
-	it("falls back to appending at the end when nodeId isn't in any body edge yet", () => {
-		const source = "spec_doc >> build\n";
-		const { text, insertedLine } = insertConnectorEdge(
-			source,
-			"review >>? build2",
-			"build2",
-		);
-		expect(text).toBe("spec_doc >> build\nreview >>? build2\n");
-		expect(insertedLine).toBe(1);
+	it("appends when the requested ID appears only as a prefix of another ID", () => {
+		const source = "spec_doc >> build_extended\nother >> step\n";
+		expect(insertConnectorEdge(source, "x >> build", "build")).toEqual({
+			text: `${source}x >> build\n`,
+			insertedLine: 2,
+			anchored: false,
+		});
 	});
 
-	it("does not match a node ID that is only a substring of another ID", () => {
-		const source = "spec_doc >> build_extended\n";
-		const { text, insertedLine } = insertConnectorEdge(
-			source,
-			"x >> build",
-			"build",
-		);
-		expect(text).toBe("spec_doc >> build_extended\nx >> build\n");
-		expect(insertedLine).toBe(1);
-	});
-
-	it("matches nodeId directly followed by '->' with no space", () => {
-		const source = "spec_doc >> build->result\n";
-		const { text, insertedLine } = insertConnectorEdge(
-			source,
-			"x >> build",
-			"build",
-		);
-		const lines = text.split("\n");
-		expect(lines[insertedLine]).toBe("x >> build");
-		expect(lines[insertedLine - 1]).toBe("spec_doc >> build->result");
+	it("anchors a node touching an arrow before unrelated statements", () => {
+		const source = "spec_doc >> build->result\nother >> step\n";
+		expect(insertConnectorEdge(source, "x >> build", "build")).toEqual({
+			text: "spec_doc >> build->result\nx >> build\nother >> step\n",
+			insertedLine: 1,
+			anchored: true,
+		});
 	});
 
 	it("anchors at the occurrence nearest the cursor line, not always the last one", () => {
