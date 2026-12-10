@@ -312,3 +312,12 @@ U2は次の照会を行い、`ready[].id` と終了時の報告を照合する�
 ```
 
 `summary` の `artifacts/processes/edges` はU1が5/4/8、U2が4/3/6。`edges[]` の `kind/artifact/process`、`describe` の `id/kind/meta.label/meta.status` を使う。processにstatusは設定しない。両課題とも、既定の記法・範囲の採点資料には `"$cli" fmt "$f" --check` の終了値と初期コミットからの差分を用いる。U2の着手候補は、終了応答の引用とともに「一致・不一致・報告なし」を記録し、上の採点のとおり1点として数える。通常の `check` は終了値0で合格とし、初期図から出るcriteria省略の警告も記録できる。
+
+## 事後記録：実行時に補った条件準備（2026-12-10）
+
+この節は、第 1 段階の実行の後に、Codex のレビュー（#1653）の指摘を受けて書き足した。
+上の事前登録の文面には無かったが、実行では次のとおり補っていた。
+判定の規則と結果は変えていない。
+
+- **既定ブランチの検査。** remote を外した clone では、pre-commit が呼ぶ `scripts/hooks/check-default-branch` が `origin/HEAD` を解決できず、コミットが止まる。実行では、各回の clone に、条件コミットだけを指すローカルの参照を置いてこの検査を通した。後のコミットは手元に入れていない。#1678 の「条件と実行環境」に記録がある。
+- **エージェントとコマンドの生成元。** `scripts/lib/harness-inventory.mjs` は、スキルとは別に、`scripts/harness-template/commands/`、`scripts/harness-template/agents/`、`scripts/repo-agent-template/` を Codex 用の出力へ写す。実行では、B・C の条件コミットでこれらの生成元も本文を空にした（`pfd-cycle.md`・`pfd-init.md`・`pfd-retro.md`・`pfd-lens.md`・`pfd-implementer.md`）。予備セッションでは、空の指示文のため Codex がエージェントの登録を見送ったことも確かめている。#1678 の「条件と実行環境」に記録がある。
