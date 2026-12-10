@@ -93,6 +93,7 @@ No new PFD field, storage format or run-ID scheme is required.
 Source: [Issue #1504](https://github.com/takasek/pfdsl/issues/1504) and its protocol-cleanup prerequisites.
 
 Before updating, retain the previous bundle and identify the execution rules your repository actually uses.
+If the plugin has already been updated, read the previous bundle from the release tag you used, for example [`plugin/pfdsl` at v0.2.0](https://github.com/takasek/pfdsl/tree/v0.2.0/plugin/pfdsl) for Claude Code or [`plugin/pfdsl-codex` at v0.2.0](https://github.com/takasek/pfdsl/tree/v0.2.0/plugin/pfdsl-codex) for Codex.
 Preserve those rules in the adopting repository, and connect them from its own root instructions or driver before removing the old call paths.
 The old “additional work-cycle steps” slot no longer invokes general development procedures at each stage.
 The replacement “PFD-specific additional gates” slot accepts only model acceptance conditions tied to named elements, criteria, declarations or queries.
