@@ -308,7 +308,7 @@ release runner の `migration-guide` ゲートは、CLI/plugin の公開で `doc
 `references/work-cycle.md`「成果物の門番」の後続側判定では、手段であり後続門番を要さないものとして扱う。
 
 **この手順は配布しない。**
-`.claude/skills/distribution-review/` は repo-local であり、「配布スキルの新規追加時の横断照合」の対象外である（`pipeline.pfdsl` の `gen_plugin` 入力エッジに足さない）。
+`.claude/skills/distribution-review/` は repo-local であり、`scripts/check-skill-wiring.mjs` の横断照合の対象外である（`pipeline.pfdsl` の `gen_plugin` 入力エッジに足さない）。
 `spec_stress_skill` / `vscode_ext_debug_skill` と同じく、各 artifact の producer 関係にだけ現れる。
 
 ## 新 frontmatter フィールド追加時の sample 追加
