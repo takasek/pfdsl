@@ -1365,11 +1365,19 @@ async function assertPreviewEditingFocus(session) {
 			const style = getComputedStyle(element, "::before");
 			return {
 				style: style.borderTopStyle,
+				color: style.borderTopColor,
 				width: parseFloat(style.borderTopWidth),
 				content: style.content,
 			};
 		});
 		assert.equal(stroke.style, kind === "feedback" ? "dashed" : "solid");
+		if (kind === "feedback") {
+			const gray = /^rgb\((\d+), \1, \1\)$/.exec(stroke.color);
+			assert.ok(
+				gray && Number(gray[1]) > 0 && Number(gray[1]) < 255,
+				`expected a gray feedback stroke, got ${stroke.color}`,
+			);
+		}
 		assert.ok(
 			stroke.width > 0 && !["none", "normal"].includes(stroke.content),
 			`${kind} connection draws an arrow shaft`,
