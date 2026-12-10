@@ -245,6 +245,17 @@ proposal 起草での「既存構造」は対象 spec の現行 frontmatter キ�
 更新漏れは通常の core test と CI で検出する。
 `.pfdsl/roadmap.pfdsl` / `.pfdsl/workflow.pfdsl` 等の運用 PFD を変更してもスナップショットは変化しない（fixture ベースのため）。
 
+## 図の分担と終端の扱い（ADR-0035）
+
+判断を含まない生成・公開の変換（`make gen-skill` / `make gen-install` / `make gen-plugin` / `make gen-samples`、release request 以降の tag push・npm publish・vsix 生成・marketplace アップロード）は `pipeline.pfdsl` が持つ。
+`workflow.pfdsl` に残るのは release kind ごとの公開判断（`decide_cli_release` / `decide_libraries_release` / `decide_vscode_release`）までで、判断出力は3種の release request として `pipeline.pfdsl` へ渡す。
+
+`workflow.pfdsl` の生成の一次ソースは、消費エッジが `pipeline.pfdsl` にあるため `graph io` では終端として報告される。
+これらに `todo` プレースホルダの消費者を立てない（ADR-0035 が解消した二重モデル化を作り直すため）。
+`gate-check.mjs` はこれらを「New terminal artifacts consumed in a sibling graph」に分けて報告する。
+sibling が構文エラー等で読めないとその消費エッジは数えられず、本来の見出しに残る。
+本来の見出しに残った artifact を門番違反と結論する前に、`.pfdsl/pipeline.pfdsl` を単体で `graph edges` に通してパースが通ることを確かめる。
+
 ## 採用先への移行案内
 
 ### ADR-0048 の後続を段階的に公開する
