@@ -1143,24 +1143,24 @@
 <g id="node41" class="node">
 <title>pfdsl_skill</title>
 <g id="a_node41"><a xlink:title="PFD読み書き分析skill（リポ内）&#10;&#10;AIエージェントに.pfdsl操作（check/fmt/render/diff/meta sort等のCLIコマンド）を指示するスキル。make gen&#45;skillで中立なgenerated/skills/pfdslへ再生成し手編集禁止。Claude CodeとCodexのadapterはこの正本を各plugin rootへ別々にコピーし、リポ内の .claude/skills/pfdsl は中立正本への生成symlinkである。bの呼び出し元（ホスト）でもあるが、その関係はデータフローではないため図には現れない&#10;criteria: make gen&#45;skill が差分なしで完了し、.claude/skills/pfdsl が generated/skills/pfdsl への symlink である&#10;externalStakeholders: このリポのAIエージェント&#10;location: generated/skills/pfdsl/">
-<polygon fill="none" stroke="#f39c12" points="745.5,-391.3 565.5,-391.3 565.5,-332.9 745.5,-332.9 745.5,-391.3"/>
+<polygon fill="none" stroke="#f39c12" points="738.3,-391.3 572.7,-391.3 572.7,-332.9 738.3,-332.9 738.3,-391.3"/>
 <text xml:space="preserve" text-anchor="middle" x="655.5" y="-374.7" font-family="Times,serif" font-size="14.00">pfdsl_skill</text>
-<text xml:space="preserve" text-anchor="middle" x="655.5" y="-357.9" font-family="Times,serif" font-size="14.00">PFD読み書き分析skill（</text>
-<text xml:space="preserve" text-anchor="middle" x="655.5" y="-341.1" font-family="Times,serif" font-size="14.00">リポ内）</text>
+<text xml:space="preserve" text-anchor="middle" x="655.5" y="-357.9" font-family="Times,serif" font-size="14.00">PFD読み書き分析skill</text>
+<text xml:space="preserve" text-anchor="middle" x="655.5" y="-341.1" font-family="Times,serif" font-size="14.00">（リポ内）</text>
 </a>
 </g>
-<text xml:space="preserve" text-anchor="middle" x="548.78" y="-320.3" font-family="Times,serif" font-size="14.00">c, gen</text>
+<text xml:space="preserve" text-anchor="middle" x="555.98" y="-320.3" font-family="Times,serif" font-size="14.00">c, gen</text>
 </g>
 <!-- pfdsl_skill&#45;&gt;assemble_codex_plugin -->
 <g id="edge68" class="edge">
 <title>pfdsl_skill&#45;&gt;assemble_codex_plugin</title>
-<path fill="none" stroke="black" d="M745.98,-390.01C749.75,-393.03 753.23,-396.39 756.3,-400.1 815.21,-471.42 734.5,-532.87 792.3,-605.1 796.4,-610.23 801.19,-614.78 806.42,-618.82"/>
+<path fill="none" stroke="black" d="M738.72,-384.78C745.32,-389.04 751.34,-394.1 756.3,-400.1 815.21,-471.42 734.5,-532.87 792.3,-605.1 796.4,-610.23 801.19,-614.78 806.42,-618.82"/>
 <polygon fill="black" stroke="black" points="804.15,-621.5 814.37,-624.28 808.11,-615.73 804.15,-621.5"/>
 </g>
 <!-- pfdsl_skill&#45;&gt;gen_plugin -->
 <g id="edge63" class="edge">
 <title>pfdsl_skill&#45;&gt;gen_plugin</title>
-<path fill="none" stroke="black" d="M745.74,-390.96C749.52,-393.74 753.07,-396.77 756.3,-400.1 790.35,-435.21 758.79,-468.46 792.3,-504.1 796.6,-508.68 801.43,-512.81 806.62,-516.53"/>
+<path fill="none" stroke="black" d="M738.72,-386.24C745.15,-390.19 751.13,-394.78 756.3,-400.1 790.35,-435.21 758.79,-468.46 792.3,-504.1 796.6,-508.68 801.43,-512.81 806.62,-516.53"/>
 <polygon fill="black" stroke="black" points="804.71,-519.46 815,-521.97 808.52,-513.59 804.71,-519.46"/>
 </g>
 <!-- readme_cli_blocks -->
@@ -1644,8 +1644,8 @@
 <!-- gen_skill&#45;&gt;pfdsl_skill -->
 <g id="edge53" class="edge">
 <title>gen_skill&#45;&gt;pfdsl_skill</title>
-<path fill="none" stroke="black" d="M437.64,-488.93C463.93,-483.95 495.92,-474.2 518.7,-455.1 539.71,-437.48 526.06,-418.18 546.7,-400.1 549.49,-397.65 552.46,-395.35 555.56,-393.2"/>
-<polygon fill="black" stroke="black" points="557.28,-396.25 563.91,-387.98 553.57,-390.32 557.28,-396.25"/>
+<path fill="none" stroke="black" d="M437.64,-488.93C463.93,-483.95 495.92,-474.2 518.7,-455.1 539.71,-437.48 526.06,-418.18 546.7,-400.1 551.52,-395.87 556.85,-392.1 562.48,-388.75"/>
+<polygon fill="black" stroke="black" points="563.74,-392.05 570.87,-384.21 560.41,-385.89 563.74,-392.05"/>
 </g>
 <!-- generate_frontmatter_schema&#45;&gt;frontmatter_json_schema -->
 <g id="edge96" class="edge">
