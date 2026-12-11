@@ -210,8 +210,9 @@ artifact:
     criteria: 確定仕様の既定・上書き・正常・異常・互換性の契約が実装され、対応する検査が通っている
   artifact_reference_adoption_version:
     label: Wiki 運用で参照先を解決できる採用版
+    location: https://github.com/takasek/pfdsl/tree/7e1a865ec646498ac965fffa8b25cd4074f668bf
     description: 実装を含む採用版と配布形態を固定する。公開が必要なら既存の公開工程へ接続し、公開の承認を別途得る
-    status: wip
+    status: done
     criteria: Wiki 運用で使う版と配布形態が特定され、その版に参照先解決の実装が含まれ、モデル既定と artifact 上書きの解決をその版で検証した証拠がある
   wiki_roadmap_ready_for_cutover:
     label: 正本切替の準備が整った Wiki 連携 (#1519)
@@ -278,6 +279,7 @@ process:
     location: https://github.com/takasek/pfdsl/issues/1519
   prepare_artifact_reference_adoption_version:
     label: 参照先解決を含む Wiki 採用版を準備して検証する
+    location: https://github.com/takasek/pfdsl/issues/1519
     description: 配布形態の確定時に必要な既存公開工程へ接続する
 
 tag:
