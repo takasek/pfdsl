@@ -21,7 +21,11 @@ pfdsl status blocked "$r" --json
 3. For a `todo` artifact, a matching producer in `ready` is a candidate for that output. For a blocked producer, run `graph describe` on **each** ID in its `blockedBy` and repeat from step 1. Record the alternating artifact and process IDs and the `edgeLines`. Keep dependencies traced behind work in progress, a wait or a pause separate from suggestions to start now.
 
 Use only primary edges for prerequisites. Feedback (`>>?`) can appear in `graph describe`.
-If a legacy file omits a status, the CLI treats an unset input as satisfied and an unset output as eligible. Report the status as unrecorded. Neither completion nor a fresh start is established.
+With `type: roadmap`, every artifact on an edge needs a status (V035).
+Only when `type` is omitted (W006) does the CLI treat an unset input as satisfied and an unset output as eligible. Report these statuses as unrecorded.
+
+If the model uses `baseRef`, `ref` or an external snapshot, supply [the matching reference context](reference-resolution.md) to `graph describe` and `meta get` with `--reference-context context.json`.
+With only the diagram, use `graph neighbors` for the primary predecessor, `graph locate` for source lines and `meta get "$r" ID status,criteria` for the declared state. Read the raw location in the source and leave the referenced evidence unverified.
 
 At [revision 431fb143](https://github.com/takasek/pfdsl/blob/431fb1436430f726784819a14c8eda8441cdccd0/.pfdsl/roadmap.pfdsl#L205-L210), two `blockedBy` entries on this path lead to the next two lookups.
 To replay all five queries later, replace the first assignment with `snapshot=$(mktemp) && git show 431fb143:.pfdsl/roadmap.pfdsl > "$snapshot" && r=$snapshot`.
@@ -147,7 +151,8 @@ for file in "$old" "$new"; do
 done
 ```
 
-For controlled comparisons, use `proofs.pfdsl` as the old file and a copy with just the indicated change as the new one.
+For each controlled comparison, start from the original [proofs example](#check-the-output-even-halfway-along-a-path) with `g` done and `release` todo.
+Use that file as the old version and change only the indicated line in a fresh copy for the new version.
 
 - Replace `g >> Q` with `[a, g] >> Q`. The new required input `a` is already done. `Q` stays ready with no unmet inputs. Reverse the files to see a removal.
 - Change the status of `release` from `todo` to `wip`, `done`, `waiting` or `suspended`. In each case `Q` leaves ready without acquiring an unmet input. The output distinguishes starting, finishing, waiting and pausing.
