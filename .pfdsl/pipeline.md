@@ -60,6 +60,8 @@ tag で表すと is-a（層識別）と is-called-by（呼び出し関係）が�
   例外は `export_metadata` で、CLI サブコマンドが無く GUI ホストの export だけが呼ぶ。
 - 人間の読み手は artifact 側の `externalStakeholders` で表す。
 - 拡張の preview / hover / codelens / jump / document-link 等の UI 専用機能は、出力がエディタ内の一時表示のみで保存・再利用されないため artifact 化しない。
+- macOS の Quick Look 拡張（`packages/standalone/quicklook/`）も、選択ファイルの文書処理と SVG 描画を呼ぶ表示専用ホストである。
+  Finder 内で一時表示し、ファイルとして出力しない。
 
 ## 変換境界の定義
 
