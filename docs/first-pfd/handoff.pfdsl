@@ -1,0 +1,19 @@
+---
+type: roadmap
+artifact:
+  manuscript:
+    status: done
+  cover:
+    status: waiting
+  checked_text:
+    status: todo
+    criteria: The editor has approved the corrected text, including the title.
+  print_pdf:
+    status: todo
+    criteria: The PDF contains the editor-approved text in its final layout and the supplied cover.
+statusStyles:
+  done: { fillcolor: "#c8f1e3", style: filled }
+  waiting: { fillcolor: "#ffe2a8", style: filled }
+---
+manuscript >> proofread -> checked_text
+[cover, checked_text] >> typeset -> print_pdf
