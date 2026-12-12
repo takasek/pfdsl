@@ -177,7 +177,7 @@ To uninstall, quit the app and move it to the Trash.
 Select [a sample](docs/samples/05-label-cjk.pfdsl) in Finder and press Space.
 Click the diagram to zoom in, scroll to explore it and click again to fit.
 The extension renders the selected UTF-8 file locally (up to 2 MiB), without the CLI or a prebuilt SVG.
-It skips external `extends` presets and shows a notice when they are referenced.
+When the diagram references an external `extends` preset, a notice above the diagram explains that the preview skips the preset.
 If the diagram cannot be parsed, Quick Look shows the diagnostic and source text.
 
 ## Standalone desktop app

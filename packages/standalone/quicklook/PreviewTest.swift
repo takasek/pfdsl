@@ -8,8 +8,9 @@ struct PreviewTest {
         _ = NSApplication.shared
         let controller = PreviewViewController()
         let sample = URL(fileURLWithPath: "docs/samples/05-label-cjk.pfdsl")
-        let result = try await controller.render(String(contentsOf: sample, encoding: .utf8))
-        let svg = result["svg"] ?? ""
+        guard case .diagram(let svg, _) = try await Preview.load(sample) else {
+            fatalError("Expected the Japanese sample to render")
+        }
         precondition(svg.contains("紙のアンケート") && svg.contains("スキャン") && svg.contains("デジタルアンケート"))
         precondition(svg.contains("class=\"edge\""))
         try await controller.preparePreviewOfFile(at: sample)

@@ -23,24 +23,24 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         let request = UUID()
         requestID = request
         view.subviews = []
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        let limit = 2 * 1024 * 1024
-        let data = try file.read(upToCount: limit + 1) ?? Data()
-        guard data.count <= limit, let source = String(data: data, encoding: .utf8) else {
-            showText(data.count > limit ? "Preview limited to 2 MiB." : "Expected a UTF-8 file.")
-            return
-        }
-        let result = try await render(source)
+        let preview = try await Preview.load(url)
         try Task.checkCancellation()
         guard requestID == request else { return }
-        guard let svg = result["svg"], let image = NSImage(data: Data(svg.utf8)) else {
-            showText((result["error"] ?? "Unable to render this diagram.") + "\n\n" + source)
-            return
+        switch preview {
+        case .text(let message):
+            showText(message)
+        case .diagram(let svg, let notice):
+            guard let image = NSImage(data: Data(svg.utf8)) else {
+                showText("Unable to display the diagram.")
+                return
+            }
+            showDiagram(image, notice: notice)
         }
+    }
 
+    private func showDiagram(_ image: NSImage, notice: String) {
         var frame = view.bounds
-        if let notice = result["notice"], !notice.isEmpty {
+        if !notice.isEmpty {
             let label = NSTextField(labelWithString: notice)
             label.frame = NSRect(x: 12, y: frame.height - 26, width: frame.width - 24, height: 20)
             label.autoresizingMask = [.width, .minYMargin]
@@ -74,8 +74,29 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         content.string = text
         view.addSubview(scroll)
     }
+}
 
-    func render(_ source: String) async throws -> [String: String] {
+enum Preview {
+    case diagram(svg: String, notice: String)
+    case text(String)
+
+    static func load(_ url: URL) async throws -> Preview {
+        try await withCheckedThrowingContinuation { continuation in
+            // JavaScriptCore delivers WebAssembly compilation callbacks on the creating thread's run loop.
+            Thread.detachNewThread {
+                continuation.resume(with: Result { try readAndRender(url) })
+            }
+        }
+    }
+
+    private static func readAndRender(_ url: URL) throws -> Preview {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        let limit = 2 * 1024 * 1024
+        let data = try file.read(upToCount: limit + 1) ?? Data()
+        guard data.count <= limit, let source = String(data: data, encoding: .utf8) else {
+            return .text(data.count > limit ? "Preview limited to 2 MiB." : "Expected a UTF-8 file.")
+        }
         guard let context = JSContext(),
               let script = Bundle.main.url(forResource: "preview", withExtension: "js") else {
             throw CocoaError(.fileNoSuchFile)
@@ -88,16 +109,21 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
                 .invokeMethod("preview", withArguments: [source]), context.exception == nil else {
             throw CocoaError(.executableLoad)
         }
-        // The WebAssembly loader resolves its promise asynchronously on this run loop.
-        defer { withExtendedLifetime(context) {} }
-        return await withCheckedContinuation { continuation in
-            let success: @convention(block) (JSValue) -> Void = { value in
-                continuation.resume(returning: value.toDictionary() as? [String: String] ?? [:])
-            }
-            let failure: @convention(block) (JSValue) -> Void = { _ in
-                continuation.resume(returning: [:])
-            }
-            promise.invokeMethod("then", withArguments: [success, failure])
+        var result: [String: String]?
+        let finish: @convention(block) (JSValue) -> Void = { value in
+            result = value.toDictionary() as? [String: String] ?? [:]
+            CFRunLoopStop(CFRunLoopGetCurrent())
         }
+        promise.invokeMethod("then", withArguments: [finish, finish])
+        if result == nil {
+            // Bound the wait for an unsettled promise on this private run loop.
+            withExtendedLifetime(context) {
+                _ = CFRunLoopRunInMode(.defaultMode, 10, false)
+            }
+        }
+        guard let svg = result?["svg"] else {
+            return .text((result?["error"] ?? "Unable to render this diagram.") + "\n\n" + source)
+        }
+        return .diagram(svg: svg, notice: result?["notice"] ?? "")
     }
 }
