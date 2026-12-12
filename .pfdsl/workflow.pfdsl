@@ -202,12 +202,12 @@ artifact:
   gh_issues:
     label: GitHub issues
     description: "作業項目の一次情報"
-    criteria: 起票・クローズ・ラベル付けが完了し、既存 issue の実装方針・scope を改訂した場合はその内容が対象 issue の本文またはコメントから読め、node scripts/pfdsl/audit-issues-flow.mjs が差分なしで通過する
+    criteria: 各 issue について、起票・更新・クローズのうち今回必要な操作が完了し、必要なラベルが反映されている。既存 issue の実装方針・scope を改訂した場合はその内容が対象 issue の本文またはコメントから読める。node scripts/pfdsl/audit-issues-flow.mjs が差分なしで通過する
     location: https://github.com/takasek/pfdsl/issues
     group: planning
   roadmap_pfdsl:
     label: issue 依存グラフ
-    description: "着手可能順序の導出。issue 追加時に更新"
+    description: "issue 間の依存関係から着手可能な順序を導く。flow:managed の作業は起票と同時に登録し、flow:exempt の作業は登録しない"
     criteria: check がエラーなし、audit-issues-flow.mjs が差分なし。
     location: ".pfdsl/roadmap.pfdsl"
     group: planning
