@@ -1,0 +1,15 @@
+---
+type: roadmap
+artifact:
+  manuscript:
+    status: done
+  cover:
+    status: waiting
+  print_pdf:
+    status: todo
+    criteria: The PDF contains the editor-approved text in its final layout and the supplied cover.
+statusStyles:
+  done: { fillcolor: "#c8f1e3", style: filled }
+  waiting: { fillcolor: "#ffe2a8", style: filled }
+---
+[cover, manuscript] >> proofread_and_typeset -> print_pdf
