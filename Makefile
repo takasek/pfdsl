@@ -62,6 +62,12 @@ build-deps:
 vscode-build: build-deps
 	pnpm --filter ./packages/vscode-extension build
 
+.PHONY: quicklook
+quicklook: preflight
+	@test "$$(uname -s)" = Darwin || { echo "Quick Look requires macOS."; exit 1; }
+	$(MAKE) build-deps
+	bash packages/standalone/quicklook/build.sh
+
 # Native desktop build on macOS/Linux. MODE=dev starts Tauri with Vite.
 # Keep the caller's toolchain first; rustup's default location is a fallback.
 MODE ?= build
