@@ -98,6 +98,11 @@ For a file on disk, `check` validates reachable subflows and their preset chains
 `--strict` applies to those dependencies too; shared files are analyzed once per check.
 An invalid entry document stops the check before dependencies are loaded, and stdin (`-`) skips relative dependencies.
 
+## Reading a roadmap
+
+Check the status of the output you need. A process can be ready for a different output, and a process already in progress can appear in neither `ready` nor `blocked`.
+See [how to trace a goal or compare two roadmap revisions](https://github.com/takasek/pfdsl/blob/main/docs/roadmap-queries.md) for worked examples.
+
 ## Planning with ready counts
 
 `pfdsl status ready roadmap.pfdsl` lists processes that can start and shows a `newly ready` count for each one.
