@@ -61,7 +61,7 @@ npm install -g @pfdsl/cli
 | Command | Description |
 |---|---|
 | `pfdsl status ready <file\|-> [--no-counts]` | List ready-to-start processes |
-| `pfdsl status blocked <file\|->` | List not-ready processes and their blocking inputs |
+| `pfdsl status blocked <file\|->` | Show unmet primary inputs by process |
 | `pfdsl status list <file\|-> --status <s[,s...]>` | List artifacts by status |
 | `pfdsl status gaps <roadmap> <flow> [<flow>...]` | Find todo artifacts missing from the roadmap |
 

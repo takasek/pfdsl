@@ -3984,7 +3984,11 @@ Options:
 
 const HELP_READY = `${helpUsage("status ready", "<file|->", STATUS_READY_OPTIONS)}
 
-List processes whose every input artifact has status: done (or no status set).
+List processes with at least one primary input and all primary inputs
+done or unset. Feedback does not count. If the process has outputs,
+at least one must be todo or unset. A process can be ready for one
+output while another is done, wip, waiting or suspended.
+Use \`graph describe\` on the output you need to check its status.
 Only applies to roadmap files (type: roadmap). Use - to read from stdin.
 Omitting type: is treated as roadmap and allowed, with a warning (W006).
 
@@ -4024,10 +4028,13 @@ const HELP_STATUS_BLOCKED = `${helpUsage(
 	STATUS_BLOCKED_OPTIONS,
 )}
 
-List processes that are not ready: for each, the input artifacts whose
-status is not done (or unset). Only applies to roadmap files (type:
-roadmap). Use - to read from stdin. Omitting type: is treated as roadmap
-and allowed, with a warning (W006).
+List processes with unmet primary inputs and name those inputs.
+Inputs marked done or left unset are satisfied. Feedback does not count.
+Output status alone never puts a process here. With all inputs satisfied
+and its only output in progress, a process appears in neither ready nor
+blocked. Check the output with \`graph describe\`.
+Only applies to roadmap files (type: roadmap). Use - to read from stdin.
+Omitting type: is treated as roadmap and allowed, with a warning (W006).
 
   --json      output as JSON ({ ok, blocked: [{id, label, blockedBy}], warnings? })
               on parse failure: { ok: false, diagnostics }
@@ -5138,7 +5145,7 @@ const STATUS_COMMANDS: readonly CommandEntry[] = [
 	defineCommand(STATUS_BLOCKED_OPTIONS, {
 		name: "blocked",
 		synopsis: "blocked <file|->",
-		description: ["List not-ready processes and their blocking inputs"],
+		description: ["Show unmet primary inputs by process"],
 		help: HELP_STATUS_BLOCKED,
 		run: (rest, flags) => {
 			const f = rest[0];
