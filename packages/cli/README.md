@@ -61,7 +61,7 @@ npm install -g @pfdsl/cli
 | Command | Description |
 |---|---|
 | `pfdsl status ready <file\|-> [--no-counts]` | List ready-to-start processes |
-| `pfdsl status blocked <file\|->` | List not-ready processes and their blocking inputs |
+| `pfdsl status blocked <file\|->` | Show unmet primary inputs by process |
 | `pfdsl status list <file\|-> --status <s[,s...]>` | List artifacts by status |
 | `pfdsl status gaps <roadmap> <flow> [<flow>...]` | Find todo artifacts missing from the roadmap |
 
@@ -97,6 +97,11 @@ Use `--allow-unknown` to add an extension scalar field; it does not bypass valid
 For a file on disk, `check` validates reachable subflows and their preset chains as separate documents, including nested boundaries and file-local diagnostics.
 `--strict` applies to those dependencies too; shared files are analyzed once per check.
 An invalid entry document stops the check before dependencies are loaded, and stdin (`-`) skips relative dependencies.
+
+## Reading a roadmap
+
+Check the status of the output you need. A process can be ready for a different output, and a process already in progress can appear in neither `ready` nor `blocked`.
+See [how to trace a goal or compare two roadmap revisions](https://github.com/takasek/pfdsl/blob/main/docs/roadmap-queries.md) for worked examples.
 
 ## Planning with ready counts
 

@@ -3984,9 +3984,15 @@ Options:
 
 const HELP_READY = `${helpUsage("status ready", "<file|->", STATUS_READY_OPTIONS)}
 
-List processes whose every input artifact has status: done (or no status set).
-Only applies to roadmap files (type: roadmap). Use - to read from stdin.
-Omitting type: is treated as roadmap and allowed, with a warning (W006).
+List processes with at least one primary input and all primary inputs
+done. Feedback does not count. If the process has outputs, at least one
+must be todo. A process can be ready for one output while another is
+done, wip, waiting or suspended. Check the output you need with
+\`meta get <file> <id> status\`.
+
+With type: roadmap, every artifact on an edge needs a status (V035).
+If type is omitted (W006), unset inputs count as satisfied and unset
+outputs as eligible. Other types are rejected. Use - to read from stdin.
 
 Options:
   --no-counts omit completion counts and their explanation from text only
@@ -4024,10 +4030,15 @@ const HELP_STATUS_BLOCKED = `${helpUsage(
 	STATUS_BLOCKED_OPTIONS,
 )}
 
-List processes that are not ready: for each, the input artifacts whose
-status is not done (or unset). Only applies to roadmap files (type:
-roadmap). Use - to read from stdin. Omitting type: is treated as roadmap
-and allowed, with a warning (W006).
+List processes with unmet primary inputs and name those inputs.
+Inputs marked done are satisfied. Feedback does not count.
+Output status alone never puts a process here. With all inputs satisfied
+and its only output in progress, a process appears in neither ready nor
+blocked. Check the output with \`meta get <file> <id> status\`.
+
+With type: roadmap, every artifact on an edge needs a status (V035).
+If type is omitted (W006), unset inputs count as satisfied.
+Other types are rejected. Use - to read from stdin.
 
   --json      output as JSON ({ ok, blocked: [{id, label, blockedBy}], warnings? })
               on parse failure: { ok: false, diagnostics }
@@ -5138,7 +5149,7 @@ const STATUS_COMMANDS: readonly CommandEntry[] = [
 	defineCommand(STATUS_BLOCKED_OPTIONS, {
 		name: "blocked",
 		synopsis: "blocked <file|->",
-		description: ["List not-ready processes and their blocking inputs"],
+		description: ["Show unmet primary inputs by process"],
 		help: HELP_STATUS_BLOCKED,
 		run: (rest, flags) => {
 			const f = rest[0];
