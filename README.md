@@ -2,7 +2,7 @@
 
 A small DSL for describing process flows as artifacts and processes, and the input/output edges between them. Sources parse to a canonical edge list that can be re-emitted, validated, diffed, and rendered to Graphviz (DOT or SVG).
 
-**[What can start while the book cover is missing?](docs/first-pfd/README.md)** Compare two process flow diagrams (PFDs), make a prediction, then check it with the CLI.
+**[What can start while the book cover is missing?](docs/first-pfd/README.md)** Make a prediction, compare two process flow diagrams (PFDs), then check your answer with the CLI.
 
 ```pfdsl
 [requirement, constraint] >> design -> spec
