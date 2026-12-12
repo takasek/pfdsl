@@ -36,9 +36,10 @@ gui_vscode_candidate (todo) → accept_gui_vscode → gui_vscode_acceptance (tod
                             → publish_ext_editing → ext_editing_release (todo)
 ```
 
-Neither process can start. The other three inputs to `publish_ext_editing` are satisfied.
+Neither process can start. The only unmet input to `publish_ext_editing` is `gui_vscode_acceptance`.
 The path ends at the pinned candidate. Check [#1445](https://github.com/takasek/pfdsl/issues/1445) for candidate preparation and version evidence.
-The only ready process, `accept_mac_candidate`, belongs to a different branch. For `standalone_release`, it **is** relevant through `gui_mac_acceptance → publish_standalone → standalone_release`.
+The only ready process, `accept_mac_candidate`, belongs to a different branch.
+Try `graph describe` on `standalone_release` and then `gui_mac_acceptance` instead. Here that candidate **is** relevant through `gui_mac_acceptance → publish_standalone → standalone_release`.
 
 ### Check the output, even halfway along a path
 
