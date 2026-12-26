@@ -103,30 +103,39 @@ enum Preview {
         }
         let renderer = try String(contentsOf: script, encoding: .utf8)
         context.evaluateScript("var performance = { now: Date.now };")
-        context.evaluateScript(renderer)
+        context.evaluateScript(renderer, withSourceURL: script)
         guard context.exception == nil,
               let promise = context.objectForKeyedSubscript("PFDSLQuickLook")?
                 .invokeMethod("preview", withArguments: [source]), context.exception == nil else {
             throw CocoaError(.executableLoad)
         }
         let result = withExtendedLifetime(context) { settled(promise) }
-        guard let svg = result?["svg"] else {
-            return .text((result?["error"] ?? "Unable to render this diagram.") + "\n\n" + source)
+        guard let svg = result["svg"] else {
+            return .text((result["error"] ?? "Unable to render this diagram.") + "\n\n" + source)
         }
-        return .diagram(svg: svg, notice: result?["notice"] ?? "")
+        return .diagram(svg: svg, notice: result["notice"] ?? "")
     }
 
-    static func settled(_ promise: JSValue) -> [String: String]? {
+    static func settled(_ promise: JSValue) -> [String: String] {
         var result: [String: String]?
-        let finish: @convention(block) (JSValue) -> Void = { value in
+        let fulfilled: @convention(block) (JSValue) -> Void = { value in
             result = value.toDictionary() as? [String: String] ?? [:]
             CFRunLoopStop(CFRunLoopGetCurrent())
         }
-        promise.invokeMethod("then", withArguments: [finish, finish])
+        let rejected: @convention(block) (JSValue) -> Void = { reason in
+            let message = reason.toString() ?? "unknown error"
+            // The bundle is minified, so the stack goes to the log instead of the preview.
+            if reason.isObject, let stack = reason.objectForKeyedSubscript("stack")?.toString() {
+                NSLog("PFDSL Quick Look: %@\n%@", message, stack)
+            }
+            result = ["error": "Unable to render this diagram: \(message)"]
+            CFRunLoopStop(CFRunLoopGetCurrent())
+        }
+        promise.invokeMethod("then", withArguments: [fulfilled, rejected])
         if result == nil {
             // Bound the wait for an unsettled promise on this private run loop.
             _ = CFRunLoopRunInMode(.defaultMode, 10, false)
         }
-        return result
+        return result ?? ["error": "Timed out rendering this diagram."]
     }
 }

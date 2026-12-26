@@ -1,4 +1,5 @@
 import AppKit
+import JavaScriptCore
 
 // Exercise the controller and bundled renderer without registering an extension.
 @main
@@ -8,8 +9,12 @@ struct PreviewTest {
         _ = NSApplication.shared
         let controller = PreviewViewController()
         let sample = URL(fileURLWithPath: "docs/samples/05-label-cjk.pfdsl")
-        guard case .diagram(let svg, _) = try await Preview.load(sample) else {
-            fatalError("Expected the Japanese sample to render")
+        let rejected = JSContext()!.evaluateScript("Promise.reject(new TypeError('boom'))")!
+        precondition(Preview.settled(rejected)["error"]?.contains("TypeError: boom") == true,
+                     "A rejected render lost its reason")
+        let first = try await Preview.load(sample)
+        guard case .diagram(let svg, _) = first else {
+            fatalError("Expected the Japanese sample to render, got \(first)")
         }
         precondition(svg.contains("紙のアンケート") && svg.contains("スキャン") && svg.contains("デジタルアンケート"))
         precondition(svg.contains("class=\"edge\""))
