@@ -81,6 +81,12 @@ tag で表すと is-a（層識別）と is-called-by（呼び出し関係）が�
 リリースするか・どの版で切るかは workflow.pfdsl の `decide_cli_release` / `decide_libraries_release` / `decide_vscode_release` が判断し、request 以降の変換に判断は入らない。
 そのため公開チェーン全体がこの図の収録対象になる。
 CLI と libraries は tag が対応する publish workflow をゲートする。
+両workflowのpublish jobは`npm-publish` environmentに属し、そのdeployment policyは`v*`と`lib-v*`のtagだけを許可する。
+branch上で書き換えたworkflowからのpublishを止めるには、npm側のtrusted publisherがこのenvironmentを要求する設定になっている必要がある。
+この設定はnpmjs.comで人が行い、リポジトリからは検査できない。
+tagの作成は制限していないため、書き換えたworkflowを含むcommitを`v*`か`lib-v*`のtagとしてpushする経路は残る。
+その実行はtag名がpolicyに合致するためenvironmentに入れると見込まれるが、npmが受理するかを含めて、実行しては確かめていない。
+deployment policyの内容とtag作成の制限の有無はGitHub側の設定で、ここに書いたのは2026-12-27時点の観測であり、これもリポジトリからは検査しない。
 VSCode 拡張は `.vsix` 生成後に tag を push するが、tag 処理は `.vsix` を読まないため、両者を同じ `package_vscode_release` の必須出力とし、順序は description に記す。
 candidate を実際に読むローカル検証は別 process の `verify_vsix` であり、検証済み package だけを `upload_vsix` へ渡す。
 

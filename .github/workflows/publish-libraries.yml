@@ -9,6 +9,10 @@ on:
 jobs:
   publish-core:
     runs-on: ubuntu-latest
+    # This environment's deployment policy, a GitHub setting this repository does not check, admits only v* and lib-v* tag refs.
+    # A workflow edited on a branch can still publish unless the npm trusted publisher is set on npmjs.com to require the environment, and this policy does not stop a rewritten workflow pushed as a matching tag.
+    # Details: "公開チェーン" in .pfdsl/pipeline.md.
+    environment: npm-publish
     permissions:
       contents: read
       id-token: write
@@ -53,6 +57,10 @@ jobs:
 
   publish-graphviz-exporter:
     runs-on: ubuntu-latest
+    # This environment's deployment policy, a GitHub setting this repository does not check, admits only v* and lib-v* tag refs.
+    # A workflow edited on a branch can still publish unless the npm trusted publisher is set on npmjs.com to require the environment, and this policy does not stop a rewritten workflow pushed as a matching tag.
+    # Details: "公開チェーン" in .pfdsl/pipeline.md.
+    environment: npm-publish
     needs: publish-core
     permissions:
       contents: read
@@ -98,6 +106,10 @@ jobs:
 
   publish-preview-engine:
     runs-on: ubuntu-latest
+    # This environment's deployment policy, a GitHub setting this repository does not check, admits only v* and lib-v* tag refs.
+    # A workflow edited on a branch can still publish unless the npm trusted publisher is set on npmjs.com to require the environment, and this policy does not stop a rewritten workflow pushed as a matching tag.
+    # Details: "公開チェーン" in .pfdsl/pipeline.md.
+    environment: npm-publish
     needs: [publish-core, publish-graphviz-exporter]
     permissions:
       contents: read
