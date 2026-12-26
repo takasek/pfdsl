@@ -109,6 +109,14 @@ enum Preview {
                 .invokeMethod("preview", withArguments: [source]), context.exception == nil else {
             throw CocoaError(.executableLoad)
         }
+        let result = withExtendedLifetime(context) { settled(promise) }
+        guard let svg = result?["svg"] else {
+            return .text((result?["error"] ?? "Unable to render this diagram.") + "\n\n" + source)
+        }
+        return .diagram(svg: svg, notice: result?["notice"] ?? "")
+    }
+
+    static func settled(_ promise: JSValue) -> [String: String]? {
         var result: [String: String]?
         let finish: @convention(block) (JSValue) -> Void = { value in
             result = value.toDictionary() as? [String: String] ?? [:]
@@ -117,13 +125,8 @@ enum Preview {
         promise.invokeMethod("then", withArguments: [finish, finish])
         if result == nil {
             // Bound the wait for an unsettled promise on this private run loop.
-            withExtendedLifetime(context) {
-                _ = CFRunLoopRunInMode(.defaultMode, 10, false)
-            }
+            _ = CFRunLoopRunInMode(.defaultMode, 10, false)
         }
-        guard let svg = result?["svg"] else {
-            return .text((result?["error"] ?? "Unable to render this diagram.") + "\n\n" + source)
-        }
-        return .diagram(svg: svg, notice: result?["notice"] ?? "")
+        return result
     }
 }
