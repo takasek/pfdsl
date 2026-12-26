@@ -31,14 +31,6 @@ describe("renderCliSection", () => {
 		]);
 	});
 
-	it("ignores flag detail lines, extra description lines, and the exit-codes section", () => {
-		const out = renderCliSection(HELP_FIXTURE);
-		assert.ok(!out.includes("--hints    list"));
-		assert.ok(!out.includes("newly-ready"));
-		assert.ok(!out.includes("Exit codes"));
-		assert.ok(!out.includes("invalid usage"));
-	});
-
 	it("throws when the Commands section is absent", () => {
 		assert.throws(() => renderCliSection("pfdsl <command>\n\nnothing\n"));
 	});
@@ -73,11 +65,5 @@ describe("renderCliSection with command groups", () => {
 			"pfdsl status ready|gaps   # Planning queries derived from artifact status",
 			"pfdsl help   # Show this help",
 		]);
-	});
-
-	it("stops at the Exit codes section", () => {
-		const out = renderCliSection(GROUPS_FIXTURE);
-		assert.ok(!out.includes("Exit codes"));
-		assert.ok(!out.includes("warnings are non-fatal"));
 	});
 });

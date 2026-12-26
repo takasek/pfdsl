@@ -1,4 +1,4 @@
-import type { Range as SourceRange } from "@pfdsl/core";
+import { formatIdBefore, type Range as SourceRange } from "@pfdsl/core";
 import {
 	analyzeSnapshot,
 	applyPreviewEdit,
@@ -7,6 +7,7 @@ import {
 	documentReferences,
 	findDefinitionEditTarget,
 	findFrontmatterDefinitionRange,
+	findNearDefinedNodeIds,
 	findNodeOccurrenceRanges,
 	findUndefinedNodeKind,
 	nextNodeOccurrenceRange,
@@ -33,7 +34,7 @@ export function registerLanguageFeatures(
 	navigation?:
 		| {
 				open(
-					reference: Pick<DocumentReference, "field" | "value">,
+					reference: Pick<DocumentReference, "kind" | "id" | "field" | "value">,
 				): Promise<void>;
 				run(command: string): Promise<void>;
 		  }
@@ -158,12 +159,6 @@ export function registerLanguageFeatures(
 		});
 	const registrations: monaco.IDisposable[] = [
 		action(
-			"pfdsl.jumpToDefinition",
-			"Go to PFDSL definition",
-			() => definition(),
-			1,
-		),
-		action(
 			"pfdsl.nextNodeOccurrence",
 			"Next PFDSL node occurrence",
 			() => cycle(1),
@@ -183,6 +178,16 @@ export function registerLanguageFeatures(
 		),
 		action("pfdsl.insertDefinition", "Insert PFDSL definition", insert, 5),
 	];
+	// Monaco owns the context-menu entry. This palette-only action keeps the
+	// command in Quick Access and delegates the jump to Monaco's definition action.
+	registrations.push(
+		editor.addAction({
+			id: "pfdsl.goToDefinition",
+			label: "Go to Definition",
+			run: () =>
+				editor.trigger("pfdsl.palette", "editor.action.revealDefinition", null),
+		}),
+	);
 	const gotoId = `${editor.getId()}:pfdsl.hoverDefinition`;
 	const findId = `${editor.getId()}:pfdsl.hoverFindAll`;
 	const finishId = `${editor.getId()}:pfdsl.finishDefinition`;
@@ -195,6 +200,8 @@ export function registerLanguageFeatures(
 			async run(
 				_editor,
 				version: number,
+				kind: "artifact" | "process",
+				id: string,
 				field: "location" | "subflow",
 				value: string,
 			) {
@@ -202,12 +209,16 @@ export function registerLanguageFeatures(
 					disposed ||
 					model.getVersionId() !== version ||
 					!documentReferences(snapshot()).some(
-						(ref) => ref.field === field && ref.value === value,
+						(ref) =>
+							ref.kind === kind &&
+							ref.id === id &&
+							ref.field === field &&
+							ref.value === value,
 					)
 				)
 					return;
 				try {
-					await navigation?.open({ field, value });
+					await navigation?.open({ kind, id, field, value });
 				} catch (error) {
 					if (!disposed && model.getVersionId() === version)
 						reportStatus(String(error));
@@ -296,7 +307,12 @@ export function registerLanguageFeatures(
 							),
 					))
 						actions.push(
-							link(`Open ${ref.field}`, openId, [ref.field, ref.value]),
+							link(`Open ${ref.field}`, openId, [
+								ref.kind,
+								ref.id,
+								ref.field,
+								ref.value,
+							]),
 						);
 					const command = current.frontmatter?.process?.[item.nodeId]?.command;
 					if (kind === "process" && command)
@@ -387,11 +403,36 @@ export function registerLanguageFeatures(
 						current.frontmatter,
 						item.nodeId,
 					);
-					const result = kind && insertion(item.nodeId);
-					if (!result?.ok) return { actions: [], dispose() {} };
+					if (!kind) return { actions: [], dispose() {} };
 					const version = model.getVersionId();
+					const replacements = findNearDefinedNodeIds(
+						current.frontmatter,
+						kind,
+						item.nodeId,
+					).map((candidate) => ({
+						title: `Replace with "${candidate}"`,
+						kind: "quickfix",
+						edit: {
+							edits: [
+								{
+									resource: model.uri,
+									versionId: version,
+									textEdit: {
+										range: range(item.range),
+										text: formatIdBefore(
+											candidate,
+											model.getValue()[item.range.end.offset],
+										),
+									},
+								},
+							],
+						},
+					}));
+					const result = insertion(item.nodeId);
+					if (!result.ok) return { actions: replacements, dispose() {} };
 					return {
 						actions: [
+							...replacements,
 							{
 								title: `Insert ${kind} definition for "${item.nodeId}"`,
 								kind: "quickfix",

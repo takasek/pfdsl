@@ -15,14 +15,14 @@ export {
 } from "./commit-subject-rules.mjs";
 
 /**
- * Every repo-relative path an adopted PFD claims to model, via the `location:`
+ * Collect local paths and unclassified explicit-target artifact locations via the `location:`
  * field its artifacts and processes carry (#778). This is what lets the
  * terminal gate's "did you reflect the change in the PFD that models it" item
  * say which of a cycle's changed files any PFD models at all — without that,
  * a change in an unmodeled area (the check scripts, historically) and a change
  * someone judged irrelevant both come out as the same silent "N/A".
  *
- * `resolveLocation` is injected rather than written here because spec §15.8
+ * `resolveLocation` is injected rather than written here because spec [[SPEC_location_command_constraint]]
  * owns what a `location:` resolves to (the file's own directory, or the
  * frontmatter's `basePath` when it has one) and @pfdsl/core already implements
  * it — a second reading of that rule here would be free to drift from the one
@@ -30,27 +30,43 @@ export {
  * (a URL), which is also core's classification.
  * @param {Array<{file: string, frontmatter: {artifact?: object, process?: object, basePath?: string}}>} analyzed
  * @param {(file: string, location: string, basePath?: string) => string|null} resolveLocation
- * @returns {Array<{path: string, file: string, id: string}>}
+ * @param {(location: string) => boolean} isUrlLike
+ * @returns {{local: Array<{path: string, file: string, id: string}>, unclassified: Array<{file: string, id: string, location: string}>}}
  */
-export function collectModeledLocations(analyzed, resolveLocation) {
-	const modeled = [];
+export function collectModeledLocations(analyzed, resolveLocation, isUrlLike) {
+	const local = [];
+	const unclassified = [];
 	for (const { file, frontmatter } of analyzed) {
-		const nodes = {
-			...(frontmatter?.artifact ?? {}),
-			...(frontmatter?.process ?? {}),
-		};
-		for (const [id, meta] of Object.entries(nodes)) {
-			if (!meta?.location) continue;
+		const nodes = Object.create(null);
+		for (const section of ["artifact", "process"]) {
+			for (const [id, meta] of Object.entries(frontmatter?.[section] ?? {})) {
+				// Replacing a value preserves the original ID order and process precedence.
+				nodes[id] = { section, meta };
+			}
+		}
+		for (const [id, { section, meta }] of Object.entries(nodes)) {
+			const explicitTargetArtifact =
+				meta != null &&
+				section === "artifact" &&
+				(Object.hasOwn(meta, "ref") ||
+					(frontmatter != null && Object.hasOwn(frontmatter, "baseRef")));
+			if (meta?.location === undefined || meta?.location === null) continue;
+			if (!explicitTargetArtifact && !meta.location) continue;
 			const locations = Array.isArray(meta.location)
 				? meta.location
 				: [meta.location];
 			for (const location of locations) {
+				if (isUrlLike(location)) continue;
+				if (explicitTargetArtifact) {
+					unclassified.push({ file, id, location });
+					continue;
+				}
 				const resolved = resolveLocation(file, location, frontmatter?.basePath);
 				if (resolved === null) continue;
 				// Path resolution normalizes a trailing slash away, and that slash
 				// is the only mark distinguishing a directory location from a file
 				// one, so it is carried over from what was written.
-				modeled.push({
+				local.push({
 					path: location.endsWith("/") ? `${resolved}/` : resolved,
 					file,
 					id,
@@ -58,7 +74,19 @@ export function collectModeledLocations(analyzed, resolveLocation) {
 			}
 		}
 	}
-	return modeled;
+	return { local, unclassified };
+}
+
+/** Display explicit-target artifacts without asserting unmatched local files are unmodeled. */
+export function formatUnclassifiedLocations(unclassified) {
+	if (unclassified.length === 0) return [];
+	return [
+		"  artifact locations not classified against the local checkout (explicit reference target; needs a reference context):",
+		...unclassified.map(
+			({ file, id, location }) => `    ${file}:${id} → ${location}`,
+		),
+		"  not matched by locally classifiable PFD locations (model classification incomplete):",
+	];
 }
 
 /**
@@ -408,7 +436,7 @@ export function diffNewTerminals(beforeTerminals, afterTerminals) {
  * `pfdsl graph edges --json` payload (#671).
  *
  * Feedback (`>>?`) edges are deliberately excluded: `graph io`'s `terminals`
- * is the spec's **audit-terminal** (§15.11), which ignores feedback
+ * is the **audit-terminal** in spec.md's 終端成果物 section, which ignores feedback
  * consumption, so counting a sibling's feedback edge as consumption would
  * classify the same artifact differently depending on which file its
  * feedback consumer happens to sit in.
@@ -441,7 +469,7 @@ export function parseInputConsumedArtifacts(edgesJson) {
  * i.e. where "same id means the same artifact" holds (#671).
  *
  * This is a convention of *this repo's* operational PFD set, not a spec rule
- * — spec §2.9.1 keeps ids file-local precisely so that unrelated graphs may
+ * — spec [[SPEC_file_local_id_scope]] keeps ids file-local precisely so that unrelated graphs may
  * reuse a name. `docs/samples/` is the counterexample that forces the list to
  * exist rather than composing every directory: its diagrams are mutually
  * unrelated tutorials that reuse `spec` / `code` freely, so composing them

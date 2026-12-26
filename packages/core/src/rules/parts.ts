@@ -6,7 +6,7 @@ import type { RuleContext } from "./context.js";
 const STATUS_SET: ReadonlySet<string> = new Set(STATUS_VALUES);
 
 /**
- * V004 / V005 / W001: what a `parts:` list may name (§15.5).
+ * V004 / V005 / W001: what a `parts:` list may name ([[SPEC_parts_constraint]]).
  * A member must be an artifact, must not be the owner itself, and should take
  * part in at least one edge — otherwise it is declared but never produced.
  *
@@ -21,6 +21,7 @@ export function partsMembership(ctx: RuleContext): Diagnostic[] {
 				diagnostics.push({
 					severity: "error",
 					code: "V004",
+					nodeIds: [...new Set([artifactId, partId])],
 					message: `Parts member '${partId}' of '${artifactId}' is a process`,
 					range: zeroRange(),
 				});
@@ -29,6 +30,7 @@ export function partsMembership(ctx: RuleContext): Diagnostic[] {
 				diagnostics.push({
 					severity: "error",
 					code: "V005",
+					nodeIds: [artifactId],
 					message: `'${artifactId}' cannot include itself in parts`,
 					range: zeroRange(),
 				});
@@ -40,6 +42,7 @@ export function partsMembership(ctx: RuleContext): Diagnostic[] {
 				diagnostics.push({
 					severity: "warning",
 					code: "W001",
+					nodeIds: [...new Set([artifactId, partId])],
 					message: `Parts member '${partId}' of '${artifactId}' has no edges`,
 					range: zeroRange(),
 				});
@@ -49,6 +52,7 @@ export function partsMembership(ctx: RuleContext): Diagnostic[] {
 			diagnostics.push({
 				severity: "error",
 				code: "V007",
+				nodeIds: [artifactId],
 				message: `Invalid status '${meta.status}' on artifact '${artifactId}'. Allowed: ${STATUS_VALUES.join(", ")}`,
 				range: zeroRange(),
 			});
@@ -57,7 +61,7 @@ export function partsMembership(ctx: RuleContext): Diagnostic[] {
 	return diagnostics;
 }
 
-/** V006: `parts:` must not form a cycle (§15.5). One diagnostic per cycle (§16). */
+/** V006: `parts:` must not form a cycle ([[SPEC_parts_constraint]]). One diagnostic per cycle (the diagnostic code table). */
 export function partsCycle(ctx: RuleContext): Diagnostic[] {
 	const diagnostics: Diagnostic[] = [];
 	const visited = new Set<string>();
@@ -69,6 +73,7 @@ export function partsCycle(ctx: RuleContext): Diagnostic[] {
 			diagnostics.push({
 				severity: "error",
 				code: "V006",
+				nodeIds: [...new Set([...path, id])],
 				message: `Cycle in parts: ${[...path, id].join(" → ")}`,
 				range: zeroRange(),
 			});

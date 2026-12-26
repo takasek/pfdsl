@@ -149,8 +149,9 @@ test("file picker waits for the selected fixture result before accepting", async
 
 test("source close targets its own close button and checks tab and preview survival", async () => {
 	const observations = [
-		{ sourceTabs: 1, previewTabs: 1, groups: 2 },
-		{ sourceTabs: 0, previewTabs: 1, groups: 1 },
+		{ sourceTabs: 1, previewTabs: 1, groups: 2, previewFocused: false },
+		{ sourceTabs: 0, previewTabs: 1, groups: 1, previewFocused: false },
+		{ sourceTabs: 0, previewTabs: 1, groups: 1, previewFocused: true },
 	];
 	const clicks = [];
 	const sourceTab = {
@@ -158,14 +159,85 @@ test("source close targets its own close button and checks tab and preview survi
 			click: async () => clicks.push({ role, options }),
 		}),
 	};
-	const state = await closeSourceTab({}, sourceTab, {
+	const page = {
+		getByRole: (role, options) => ({
+			click: async () => {
+				assert.equal(
+					observations.length,
+					1,
+					"wait for tab removal before focusing preview",
+				);
+				clicks.push({ role, options });
+			},
+		}),
+	};
+	const state = await closeSourceTab(page, sourceTab, {
 		readState: async () => observations.shift(),
 		log: () => {},
 	});
 	assert.deepEqual(clicks, [
 		{ role: "button", options: { name: /^Close \(/ } },
+		{ role: "tab", options: { name: /^PFDSL Preview/ } },
 	]);
-	assert.deepEqual(state, { sourceTabs: 0, previewTabs: 1, groups: 1 });
+	assert.deepEqual(state, {
+		sourceTabs: 0,
+		previewTabs: 1,
+		groups: 1,
+		previewFocused: true,
+	});
+	assert.equal(
+		observations.length,
+		0,
+		"tab removal alone must not release the next gesture",
+	);
+});
+
+test("source close activates the preview again when a tab click does not reach the content frame", async () => {
+	let tabClicks = 0;
+	const state = await closeSourceTab(
+		{
+			getByRole: () => ({
+				click: async () => {
+					tabClicks += 1;
+				},
+			}),
+		},
+		{ getByRole: () => ({ click: async () => {} }) },
+		{
+			// VS Code drops the first activation; only a later one reaches the frame.
+			readState: async () => ({
+				sourceTabs: 0,
+				previewTabs: 1,
+				groups: 1,
+				previewFocused: tabClicks >= 2,
+			}),
+			log: () => {},
+			timeoutMs: 1_000,
+			activationRetryMs: 10,
+		},
+	);
+	assert.equal(state.previewFocused, true);
+	assert.equal(tabClicks, 2, "stop activating once the frame has focus");
+});
+
+test("source close fails when focus remains outside the preview", async () => {
+	await assert.rejects(
+		closeSourceTab(
+			{ getByRole: () => ({ click: async () => {} }) },
+			{ getByRole: () => ({ click: async () => {} }) },
+			{
+				readState: async () => ({
+					sourceTabs: 0,
+					previewTabs: 1,
+					groups: 1,
+					previewFocused: false,
+				}),
+				log: () => {},
+				timeoutMs: 1,
+			},
+		),
+		/previewFocused.*false/,
+	);
 });
 
 test("an absent source and one group do not pass when the preview was closed", async () => {

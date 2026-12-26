@@ -1,4 +1,4 @@
-import { analyzeSource } from "@pfdsl/core";
+import { analyzeSource, loadFrontmatter } from "@pfdsl/core";
 import { expect, it } from "vitest";
 import { applyPreviewEdit } from "./preview-edit.js";
 
@@ -17,9 +17,14 @@ it("renames an artifact and its local references together with its display label
 	if (!result.ok) return;
 	const model = analyzeSource(result.source);
 	expect(model.nodeKinds.has("a")).toBe(false);
-	expect(model.frontmatter?.artifact?.input?.label).toBe("New: input #1");
+	expect(model.frontmatter?.artifact?.input).toMatchObject({
+		label: "New: input #1",
+		parts: ["b"],
+	});
 	expect(model.frontmatter?.artifact?.b?.revises).toBe("input");
-	expect(model.edges.filter((e) => e.artifact === "input")).toHaveLength(2);
+	expect(loadFrontmatter(result.source).body).toBe(
+		"input >> p -> b\ninput >>? p\n",
+	);
 	expect(
 		source.slice(0, result.edit.startOffset) +
 			result.edit.text +
@@ -125,22 +130,21 @@ it.each(["new", "a"])("refuses shared YAML even when the ID is %s", (newId) => {
 it("allows label edits with extends but refuses ID changes without preset resolution", () => {
 	const source =
 		"---\nextends: preset.yaml\nprocess:\n  p: {label: Build}\n---\na >> p -> b\n";
-	expect(
-		applyPreviewEdit(source, {
-			type: "renameNode",
-			source,
-			nodeId: "p",
-			newId: "p",
-			label: "Changed",
-		}).ok,
-	).toBe(true);
-	expect(
-		applyPreviewEdit(source, {
-			type: "renameNode",
-			source,
-			nodeId: "p",
-			newId: "build",
-			label: "Changed",
-		}),
-	).toEqual({ ok: false, message: expect.stringContaining("extends") });
+	const request = {
+		type: "renameNode" as const,
+		source,
+		nodeId: "p",
+		newId: "p",
+		label: "Changed",
+	};
+	const result = applyPreviewEdit(source, request);
+	if (!result.ok) throw new Error(result.message);
+	expect(analyzeSource(result.source).frontmatter).toMatchObject({
+		extends: "preset.yaml",
+		process: { p: { label: "Changed" } },
+	});
+	expect(applyPreviewEdit(source, { ...request, newId: "build" })).toEqual({
+		ok: false,
+		message: expect.stringContaining("extends"),
+	});
 });

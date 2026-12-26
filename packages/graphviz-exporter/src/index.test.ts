@@ -950,7 +950,6 @@ spec >> P -> X
 				artifact: { spec: { label: "仕様書", location } },
 			} as unknown as Parameters<typeof exportDot>[1];
 			const { graph } = buildFromSource("spec >> P -> X");
-			expect(() => exportDot(graph, fm)).not.toThrow();
 			const dot = exportDot(graph, fm);
 			expect(dot).not.toContain("location:");
 			expect(dot).not.toContain("href=");
@@ -1171,20 +1170,17 @@ describe("exportDiffDot", () => {
 		expect(dot).not.toContain("_nodiff");
 		expect(dot).toContain('"req" -> "impl" [color="#28a745"]');
 	});
-	it("added node is styled with green fillcolor", () => {
-		const a = analyze("req >> design -> spec\n");
-		const b = analyze("req >> design -> spec\nnewnode >> design\n");
-		const dot = exportDiffDot(a.graph, a.frontmatter, b.graph, b.frontmatter);
-		expect(dot).toContain('"newnode"');
-		expect(dot).toContain('fillcolor="#c3e6cb"');
-	});
-
-	it("removed node is styled with red fillcolor", () => {
-		const a = analyze("req >> design -> spec\n");
-		const b = analyze("design -> spec\n");
-		const dot = exportDiffDot(a.graph, a.frontmatter, b.graph, b.frontmatter);
-		expect(dot).toContain('"req"');
-		expect(dot).toContain('fillcolor="#f5c6cb"');
+	it("colors the added node green and the removed node red", () => {
+		const before = analyze("req >> design -> spec\n");
+		const after = analyze("newnode >> design -> spec\n");
+		const dot = exportDiffDot(
+			before.graph,
+			before.frontmatter,
+			after.graph,
+			after.frontmatter,
+		);
+		expect(dot).toMatch(/"req" \[[^\n]*fillcolor="#f5c6cb"/);
+		expect(dot).toMatch(/"newnode" \[[^\n]*fillcolor="#c3e6cb"/);
 	});
 
 	it("changed node via status flip is styled with yellow fillcolor", () => {
@@ -1203,8 +1199,7 @@ spec >> P -> X
 		const a = analyze(srcA);
 		const b = analyze(srcB);
 		const dot = exportDiffDot(a.graph, a.frontmatter, b.graph, b.frontmatter);
-		expect(dot).toContain('"spec"');
-		expect(dot).toContain('fillcolor="#ffeeba"');
+		expect(dot).toMatch(/"spec" \[[^\n]*fillcolor="#ffeeba"/);
 	});
 
 	it("context node anchored by added edge appears with context color; isolated unchanged node is absent", () => {
@@ -1217,8 +1212,7 @@ spec >> P -> X
 		const b = analyze(srcB);
 		const dot = exportDiffDot(a.graph, a.frontmatter, b.graph, b.frontmatter);
 		// "spec" is an endpoint of the added edge "spec >> newproc" → context node
-		expect(dot).toContain('"spec"');
-		expect(dot).toContain("#777777");
+		expect(dot).toMatch(/"spec" \[[^\n]*fontcolor="#777777"/);
 		// "isolated" is unchanged and NOT an endpoint of any added/removed edge → absent
 		expect(dot).not.toContain('"isolated"');
 	});

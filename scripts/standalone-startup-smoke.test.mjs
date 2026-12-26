@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { READY, verifyStartup } from "./standalone-startup-smoke.mjs";
+import { verifyStartup } from "./standalone-startup-smoke.mjs";
+
+// Protocol spoken by the native app after installing its exit guard.
+const nativeReady = "PFDSL_NATIVE_STARTUP_READY";
 
 const fixture = (source, options = {}) =>
 	verifyStartup({
@@ -13,7 +16,8 @@ const fixture = (source, options = {}) =>
 
 test("startup smoke requires native readiness and reaps the child", async () => {
 	const result = await fixture(
-		`console.log("${READY}"); console.log(process.pid); setInterval(()=>{},1000);`,
+		`if (process.env.PFDSL_STARTUP_SMOKE !== "1") process.exit(1);
+		console.log("${nativeReady}"); console.log(process.pid); setInterval(()=>{},1000);`,
 	);
 	const pid = Number(result.stdout.trim().split("\n").at(-1));
 	assert.ok(pid > 0);
@@ -33,7 +37,9 @@ test("startup smoke rejects missing readiness and cleans up", async () => {
 });
 test("startup smoke rejects exit just after readiness", async () => {
 	await assert.rejects(
-		fixture(`console.log("${READY}"); setTimeout(()=>process.exit(0),20);`),
+		fixture(
+			`console.log("${nativeReady}"); setTimeout(()=>process.exit(0),20);`,
+		),
 		/exited before startup was confirmed/,
 	);
 });

@@ -66,36 +66,40 @@ jobs:
                 fail("is not valid JSON: " + e.message);
               }
               if (!isObject(config)) fail("must contain a JSON object at the top level");
+              const github = config.githubIssues;
+              if (github !== undefined && (!isObject(github) || typeof github.enabled !== "boolean"))
+                fail("githubIssues must be an object with a boolean enabled");
               const sweep = config.sweepCompletedChains;
               if (sweep !== undefined && !isObject(sweep)) fail("has a sweepCompletedChains that is not an object");
-              enabled = sweep !== undefined && sweep.enabled === true;
+              enabled = github?.enabled === true && sweep?.enabled === true;
             }
             if (!enabled) {
-              console.log("::notice::The completed-chain sweep is disabled. To enable it, commit " + file + " containing {\"sweepCompletedChains\": {\"enabled\": true}}.");
+              console.log("::notice::The completed-chain sweep is disabled. To enable it, commit " + file + " with both githubIssues.enabled and sweepCompletedChains.enabled set to true.");
             }
             fs.appendFileSync(process.env.GITHUB_OUTPUT, "enabled=" + enabled + "\n");
           '
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.sweep-gate.outputs.enabled == 'true'
         with:
           node-version: 24
 
       # This same template file ships to adopting repos (pfd-ops's install/
-      # mirror), which have no packages/cli of their own — the check below is
-      # what tells this repo's own CI run apart from theirs at runtime, since
-      # both run off one committed workflow file.
+      # mirror). An adopting repo may have a packages/cli of its own, so the
+      # check below also requires that package to be @pfdsl/cli: that is what
+      # tells this repo's own CI run apart from theirs at runtime, since both
+      # run off one committed workflow file.
       - name: Detect this repo's own pfdsl workspace
         id: detect-workspace
         if: steps.sweep-gate.outputs.enabled == 'true'
         run: |
-          if [ -f pnpm-workspace.yaml ] && [ -f packages/cli/package.json ]; then
+          if [ -f pnpm-workspace.yaml ] && [ "$(node -p "require('./packages/cli/package.json').name" 2>/dev/null)" = "@pfdsl/cli" ]; then
             echo "in_workspace=true" >> "$GITHUB_OUTPUT"
           else
             echo "in_workspace=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.sweep-gate.outputs.enabled == 'true' && steps.detect-workspace.outputs.in_workspace == 'true'
 
       # In this repo: build packages/cli from the very source this push
@@ -114,21 +118,37 @@ jobs:
             echo "description=this repo's own from-source build of \`@pfdsl/cli@${version}\`, the same build the rest of this repo's CI uses"
           } >> "$GITHUB_OUTPUT"
 
-      # In an adopting repo: no packages/cli to build, so fall back to the
-      # last published release, same as before.
+      # In an adopting repo: no @pfdsl/cli workspace to build. Use the
+      # @pfdsl/cli already installed at the root, else install the last
+      # published release into a temporary prefix: npm cannot install into a
+      # root that declares pnpm workspace:* dependencies.
       - name: Install the published @pfdsl/cli
         if: steps.sweep-gate.outputs.enabled == 'true' && steps.detect-workspace.outputs.in_workspace != 'true'
         id: install-cli
         run: |
-          npm install --no-save @pfdsl/cli
-          version=$(node -p "require('./node_modules/@pfdsl/cli/package.json').version")
-          echo "Resolved @pfdsl/cli version: $version"
+          package="$PWD/node_modules/@pfdsl/cli"
+          manifest() { PACKAGE="$package" node -p "require(process.env.PACKAGE + '/package.json').$1"; }
+          if [ "$(manifest name 2>/dev/null)" = "@pfdsl/cli" ] && [ -f "$package/dist/cli.js" ]; then
+            source="the already installed"
+            pinning="as installed in this repository"
+          else
+            prefix="$RUNNER_TEMP/pfdsl-cli"
+            npm install --prefix "$prefix" --no-save @pfdsl/cli
+            package="$prefix/node_modules/@pfdsl/cli"
+            source="the published"
+            pinning="\`npm install --no-save\`, unpinned"
+          fi
+          version=$(manifest version)
+          echo "Resolved @pfdsl/cli version: $version ($source)"
           {
-            echo "description=the published \`@pfdsl/cli@${version}\` (\`npm install --no-save\`, unpinned) — a different release than what this repo's own CI builds and tests from source"
+            echo "cli=$package/dist/cli.js"
+            echo "description=$source \`@pfdsl/cli@${version}\` (${pinning}) — a different release than what this repo's own CI builds and tests from source"
           } >> "$GITHUB_OUTPUT"
 
       - name: Sweep completed chains out of the roadmap
         if: steps.sweep-gate.outputs.enabled == 'true'
+        env:
+          PFDSL_CLI: ${{ steps.install-cli.outputs.cli }}
         run: node scripts/pfdsl/sweep-completed-chains.mjs .pfdsl/roadmap.pfdsl --write
 
       # GitHub holds the pull_request runs of a PR opened with GITHUB_TOKEN until someone with write access approves them.
@@ -142,7 +162,7 @@ jobs:
       - name: Create short-lived App token to open the PR
         id: app-token
         if: steps.sweep-gate.outputs.enabled == 'true' && (vars.REPO_AUTOMATION_APP_CLIENT_ID != '' || vars.PFDSL_SWEEP_APP_CLIENT_ID != '')
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.REPO_AUTOMATION_APP_CLIENT_ID || vars.PFDSL_SWEEP_APP_CLIENT_ID }}
           private-key: ${{ vars.REPO_AUTOMATION_APP_CLIENT_ID != '' && secrets.REPO_AUTOMATION_APP_PRIVATE_KEY || vars.REPO_AUTOMATION_APP_CLIENT_ID == '' && secrets.PFDSL_SWEEP_APP_PRIVATE_KEY }}
@@ -152,7 +172,7 @@ jobs:
       - name: Open PR if roadmap.pfdsl changed
         id: open-pr
         if: steps.sweep-gate.outputs.enabled == 'true'
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           token: ${{ steps.app-token.outputs.token || github.token }}
           add-paths: .pfdsl/roadmap.pfdsl
@@ -163,9 +183,9 @@ jobs:
             Removes chains whose artifacts are all done from `.pfdsl/roadmap.pfdsl`.
             What stays is every process that still outputs an unfinished artifact, and the artifacts on those processes' edges — a done artifact is kept when an open process still reads it as an input, not as a record that it finished. Completed history lives in the closed issues, the git history, the decision records and the published registries.
 
-            The sweep applied nothing until `check` passed, `graph orphans` came back empty, `fmt --check` passed, and `status blocked` produced byte-identical output before and after. `status ready` is compared the same way except for one field: `empty.complete` (the count of completed-chain processes, present only when the ready set is empty) is excluded, because a sweep that found anything to remove always reduces it by design. Comparing everything else whole is the point: an id-set comparison alone would pass a sweep that leaves a process ready while quietly taking one of its inputs away.
+            `pfdsl prune` validated the input and output, required canonical input, rejected remaining orphan nodes, and formatted the transformed output before applying it. It also compared the ready and blocked results before and after: process, input/output and blocker arrays are compared without order, and `empty.complete` is excluded because pruning reduces the completed-process count. All other fields must remain unchanged, so retaining a ready process while removing one of its inputs, or dropping a blocker, is still refused.
 
-            The checks above — `check`, `graph orphans`, `fmt --check`, and the ready/blocked comparison — ran in the sweep job itself, whichever token opened this PR.
+            These validations ran inside `pfdsl prune` in the sweep job itself, whichever token opened this PR.
 
             ${{ steps.app-token.outcome == 'success' && 'This PR was opened with a GitHub App token, so the `pull_request` workflows of this repository, if it has any, started on it without waiting for approval. Their results appear in the checks of this PR.' || 'This PR was opened with `GITHUB_TOKEN`, so GitHub holds the `pull_request` workflows of this repository, if it has any, in an approval-required state until someone with write access approves them. Until then the checks above are the only verification this change has received, and a PR with no passing CI checks means those runs are still waiting, not that they passed. To start them without approval, set the `REPO_AUTOMATION_APP_CLIENT_ID` variable and the `REPO_AUTOMATION_APP_PRIVATE_KEY` secret of a GitHub App with contents and pull-requests write access.' }}
 

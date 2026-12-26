@@ -134,14 +134,27 @@ export function measureTextWidth(text: string): number {
 	return w;
 }
 
+// Carry trailing opening brackets and any intervening whitespace to the next line.
+function beforeOpeningBrackets(line: string, end: number): number {
+	let split = end;
+	for (let i = end - 1; i >= 0; i--) {
+		const char = line[i]!;
+		if (LINE_END_FORBIDDEN.test(char)) split = i;
+		else if (!/\s/.test(char)) return split;
+	}
+	// A line containing only whitespace and openers needs a following character.
+	return 0;
+}
+
 export function wrapLabel(text: string, maxWidthPx: number): string {
 	if (measureTextWidth(text) <= maxWidthPx) return text;
 
 	const lines: string[] = [];
 	let currentLine = "";
 
-	for (let i = 0; i < text.length; i++) {
-		const char = text[i]!;
+	// Preserve trailing whitespace on the last line.
+	const content = text.trimEnd();
+	for (const char of content) {
 		const testLine = currentLine + char;
 
 		if (measureTextWidth(testLine) > maxWidthPx && currentLine.length > 0) {
@@ -153,43 +166,41 @@ export function wrapLabel(text: string, maxWidthPx: number): string {
 				continue;
 			}
 
-			let breakIndex = -1;
+			let lineEnd = beforeOpeningBrackets(currentLine, currentLine.length);
+			let nextStart = lineEnd;
 
 			if (!BREAK_CHARS.test(char)) {
-				for (let j = currentLine.length - 1; j >= 0; j--) {
+				for (let j = lineEnd - 1; j >= 0; j--) {
 					const breakChar = currentLine[j]!;
-					if (BREAK_CHARS.test(breakChar)) {
-						if (LINE_END_FORBIDDEN.test(breakChar)) continue;
-						const widthToBreak = measureTextWidth(
-							currentLine.substring(0, j + 1),
-						);
-						if (widthToBreak > maxWidthPx * MIN_WRAP_RATIO) {
-							breakIndex = j;
-							break;
-						}
-					}
+					if (
+						!BREAK_CHARS.test(breakChar) ||
+						LINE_END_FORBIDDEN.test(breakChar)
+					)
+						continue;
+					const space = /\s/.test(breakChar);
+					const end = beforeOpeningBrackets(currentLine, space ? j : j + 1);
+					// Consume only a space at the chosen break.
+					const start = space && end === j ? j + 1 : end;
+					if (end === 0 || LINE_HEAD_FORBIDDEN.test(currentLine.charAt(start)))
+						continue;
+					if (
+						measureTextWidth(currentLine.slice(0, start)) <=
+						maxWidthPx * MIN_WRAP_RATIO
+					)
+						continue;
+					lineEnd = end;
+					nextStart = start;
+					break;
 				}
 			}
 
-			if (breakIndex >= 0) {
-				const breakChar = currentLine[breakIndex]!;
-				// Whitespace is consumed by the break; every other break
-				// character carries meaning ('.', '=', '(' …) and stays at the
-				// end of the line it broke, or the label silently loses it.
-				const dropsAtBreak = /\s/.test(breakChar);
-				lines.push(
-					currentLine.substring(0, dropsAtBreak ? breakIndex : breakIndex + 1),
-				);
-				currentLine = currentLine.substring(breakIndex + 1) + char;
-			} else {
-				lines.push(currentLine);
-				currentLine = char;
-			}
+			if (lineEnd > 0) lines.push(currentLine.slice(0, lineEnd));
+			currentLine = currentLine.slice(nextStart) + char;
 		} else {
 			currentLine = testLine;
 		}
 	}
 
 	if (currentLine) lines.push(currentLine);
-	return lines.join("\n");
+	return lines.join("\n") + text.slice(content.length);
 }

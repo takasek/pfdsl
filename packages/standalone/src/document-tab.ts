@@ -49,7 +49,6 @@ interface DocumentTabOptions {
 /** One Monaco editor and preview pair, with private snapshot and refresh state. */
 export function createDocumentTab({
 	parent,
-	key,
 	name,
 	source,
 	path,
@@ -60,12 +59,15 @@ export function createDocumentTab({
 	exportServices,
 	showExportResults,
 }: DocumentTabOptions) {
+	const document = parent.ownerDocument;
 	let snapshot: DocumentModel | undefined;
 	let revision = 0;
+	let diagnosticsRevision = -1;
 	let sourceVersion = 0;
 	const renameTracking = new RenameTracking();
 	let disposed = false;
 	let diagnosticsSummary = "Checking…";
+	let problemCount = 0;
 	const container = document.createElement("div");
 	container.className = "document";
 	const editorElement = document.createElement("div");
@@ -83,11 +85,8 @@ export function createDocumentTab({
 	dependencyProblems.setAttribute("aria-label", "Dependency problems");
 	dependencyProblems.hidden = true;
 	previewColumn.append(dependencyProblems);
-	const model = monaco.editor.createModel(
-		source,
-		"pfdsl",
-		monaco.Uri.parse(`inmemory://pfdsl/${encodeURIComponent(key)}`),
-	);
+	// Workspace keys are local to a mount; let Monaco allocate its model identity.
+	const model = monaco.editor.createModel(source, "pfdsl");
 	const editor = monaco.editor.create(editorElement, {
 		model,
 		automaticLayout: true,
@@ -226,6 +225,12 @@ export function createDocumentTab({
 					editor.revealPositionInCenter(editorPosition);
 					if (!message.preserveFocus) editor.focus();
 				}
+				// Monaco emits cursor changes synchronously; no-op positions emit none.
+				if (message.syncId !== undefined)
+					void preview.receive({
+						type: "nodeSyncComplete",
+						syncId: message.syncId,
+					});
 			} else if (
 				message.type === "openFile" ||
 				message.type === "openLocation" ||
@@ -264,7 +269,8 @@ export function createDocumentTab({
 		const currentRevision = ++revision;
 		const snapshotVersion = sourceVersion;
 		const invalidatedRenameRequestId = renameTracking.invalidatedRequestId;
-		diagnosticsSummary = "Checking…";
+		// The last result's markers and counts stay visible until this one
+		// completes; First Problem waits for it (areDiagnosticsCurrent).
 		onChange?.();
 		let result: Awaited<ReturnType<typeof processSnapshot>>;
 		try {
@@ -272,6 +278,7 @@ export function createDocumentTab({
 		} catch (error) {
 			if (!disposed && currentRevision === revision) {
 				diagnosticsSummary = `Analysis failed: ${String(error)}`;
+				problemCount = 0;
 				onChange?.();
 			}
 			return;
@@ -290,6 +297,7 @@ export function createDocumentTab({
 			...result.model.diagnostics,
 			...dependencyDiagnostics,
 		];
+		problemCount = allDiagnostics.length;
 		diagnosticsSummary = allDiagnostics.length
 			? (["error", "warning", "info"] as const)
 					.map((severity) => {
@@ -327,6 +335,8 @@ export function createDocumentTab({
 				endColumn: d.range.end.column,
 			})),
 		);
+		diagnosticsRevision = currentRevision;
+		onChange?.();
 		// Publish the editor's visible lines before replacing the matching graph.
 		editor.render();
 		try {
@@ -356,6 +366,7 @@ export function createDocumentTab({
 		void pending.catch((error) => {
 			if (!disposed && requested === revision) {
 				diagnosticsSummary = `Analysis failed: ${String(error)}`;
+				problemCount = 0;
 				onChange?.();
 			}
 		});
@@ -365,7 +376,6 @@ export function createDocumentTab({
 		sourceVersion++;
 		renameTracking.observe(editor.getValue(), event?.isUndoing);
 		normalizedEdges.clear();
-		button.textContent = `${name}${editor.getValue() === source ? "" : " •"}`;
 		requestEditorRender();
 		requestRefresh();
 		onChange?.();
@@ -405,6 +415,10 @@ export function createDocumentTab({
 		focus() {
 			editor.focus();
 		},
+		canViewDiagram() {
+			return !previewElement.querySelector<HTMLButtonElement>("#fit-graph")!
+				.disabled;
+		},
 		canDiagram() {
 			return !previewElement.querySelector<HTMLButtonElement>(
 				"#node-actions-toggle",
@@ -412,6 +426,22 @@ export function createDocumentTab({
 		},
 		canCreateDefinition: () => preview.canCreateDefinition(),
 		command(id: string) {
+			if (id === "first-problem") {
+				const model = editor.getModel();
+				if (
+					diagnosticsRevision !== revision ||
+					!model ||
+					monaco.editor.getModelMarkers({ resource: model.uri }).length === 0
+				)
+					return;
+				// Start a fresh F8 navigation from the document start, so the first
+				// problem is the one F8 shows first (errors before warnings).
+				editor.trigger("pfdsl.menu", "closeMarkersNavigation", null);
+				editor.setPosition({ lineNumber: 1, column: 1 });
+				editor.focus();
+				editor.trigger("pfdsl.menu", "editor.action.marker.next", null);
+				return;
+			}
 			if (id === "create-definition") {
 				preview.createDefinition();
 				return;
@@ -448,6 +478,8 @@ export function createDocumentTab({
 		getSource: () => editor.getValue(),
 		getRevision: () => model.getVersionId(),
 		getDiagnosticsSummary: () => diagnosticsSummary,
+		getProblemCount: () => problemCount,
+		areDiagnosticsCurrent: () => diagnosticsRevision === revision,
 		setSource(value: string) {
 			editor.pushUndoStop();
 			const eol = value.includes("\r\n") ? "\r\n" : "\n";
@@ -474,12 +506,10 @@ export function createDocumentTab({
 			path = nextPath;
 			name = nextName;
 			if (readSource) read = readSource;
-			button.textContent = `${name}${editor.getValue() === source ? "" : " •"}`;
 			requestRefresh();
 		},
 		markSaved(value: string) {
 			source = value;
-			button.textContent = `${name}${editor.getValue() === source ? "" : " •"}`;
 		},
 		hasUnsavedText: () => editor.getValue() !== source,
 		normalize() {

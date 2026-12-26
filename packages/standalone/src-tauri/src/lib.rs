@@ -95,7 +95,7 @@ pub fn run() {
             exports::choose_export,
             exports::write_export,
             exports::release_export,
-            exports::export_pdf,
+            pdf::export_pdf,
             exit::finish_app_exit,
             exit::exit_listener_ready,
             document_capabilities,
@@ -111,6 +111,7 @@ pub fn run() {
             release_document,
             confirm_close_document,
             list_recent,
+            clear_recent,
             open_recent,
             remember_document,
             remember_folder,
@@ -258,7 +259,10 @@ fn recent_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 #[derive(serde::Serialize, serde::Deserialize)]
 struct RecentTarget { kind: String, path: String }
 fn read_recent(app: &tauri::AppHandle) -> Result<Vec<RecentTarget>, String> {
-    match std::fs::read_to_string(recent_path(app)?) {
+    read_recent_file(&recent_path(app)?)
+}
+fn read_recent_file(destination: &std::path::Path) -> Result<Vec<RecentTarget>, String> {
+    match std::fs::read_to_string(destination) {
         Ok(source) => serde_json::from_str(&source).map_err(|e| format!("Could not read recent targets: {e}")),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
         Err(error) => Err(error.to_string()),
@@ -266,6 +270,11 @@ fn read_recent(app: &tauri::AppHandle) -> Result<Vec<RecentTarget>, String> {
 }
 #[tauri::command]
 fn list_recent(app: tauri::AppHandle) -> Result<Vec<RecentTarget>, String> { read_recent(&app) }
+#[tauri::command]
+fn clear_recent(app: tauri::AppHandle) -> Result<(), String> { clear_recent_file(&recent_path(&app)?) }
+fn clear_recent_file(destination: &std::path::Path) -> Result<(), String> {
+    write_recent(destination, &[])
+}
 #[tauri::command]
 fn remember_document(path: String, app: tauri::AppHandle, folders: State<'_, Folders>) -> Result<(), String> {
     let entries = folders.documents.lock().map_err(|e| e.to_string())?;
@@ -276,7 +285,9 @@ fn remember_target(app: &tauri::AppHandle, kind: &str, path: String) -> Result<(
     let mut recent = read_recent(app)?;
     recent.retain(|p| p.path != path || p.kind != kind);
     recent.insert(0, RecentTarget { kind: kind.into(), path }); recent.truncate(20);
-    let destination = recent_path(app)?;
+    write_recent(&recent_path(app)?, &recent)
+}
+fn write_recent(destination: &std::path::Path, recent: &[RecentTarget]) -> Result<(), String> {
     std::fs::create_dir_all(destination.parent().unwrap()).map_err(|e| e.to_string())?;
     let staged = destination.with_extension(format!("{}.tmp", std::process::id()));
     std::fs::write(&staged, serde_json::to_vec(&recent).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -304,32 +315,71 @@ fn open_recent(path: String, app: tauri::AppHandle, folders: State<'_, Folders>)
 }
 
 #[cfg(test)]
-mod document_capability_tests {
- use super::*;
- #[test] fn close_never_offers_save_without_both_native_and_frontend_support() {
-  for native_save in [false, true] { for frontend_save in [false, true] {
-   let capability = native_directory::Capabilities { save: native_save, reason: if native_save { None } else { Some("Unsupported saving") }, directory_tracking: "selected-path", protection_metadata: false };
-   let (message, buttons) = close_prompt("dirty.pfdsl", capability, frontend_save);
-   if native_save && frontend_save {
-    assert!(matches!(buttons, MessageDialogButtons::YesNoCancelCustom(_, _, _)));
-    assert!(message.contains("Save changes"));
-   } else {
-    match buttons { MessageDialogButtons::YesNoCancelCustom(keep, discard, cancel) => { assert_eq!(keep, "Keep Editing", "Return must retain unsaved content"); assert_eq!(discard, "Discard"); assert_eq!(cancel, "Cancel", "dismissal must retain unsaved content"); }, _ => panic!("Save must not be offered") }
-    assert!(message.contains("Discard changes"));
-    assert!(message.contains(if native_save { "could not be confirmed" } else { "Unsupported saving" }));
-   }
-  } }
- }
- #[test] fn unavailable_save_requires_explicit_discard() {
-  for result in [MessageDialogResult::Ok, MessageDialogResult::Cancel, MessageDialogResult::Yes, MessageDialogResult::No, MessageDialogResult::Custom("Cancel".into()), MessageDialogResult::Custom("Keep Editing".into()), MessageDialogResult::Custom("Save".into())] {
-   assert_eq!(close_decision(result, false), "cancel", "default and dismissed results must retain the editor");
-  }
-  assert_eq!(close_decision(MessageDialogResult::Custom("Discard".into()), false), "discard");
- }
- #[test] fn supported_close_decisions_keep_their_existing_meaning() {
-  for result in [MessageDialogResult::Yes, MessageDialogResult::Custom("Save".into())] { assert_eq!(close_decision(result, true), "save"); }
-  for result in [MessageDialogResult::No, MessageDialogResult::Custom("Discard".into())] { assert_eq!(close_decision(result, true), "discard"); }
-  for result in [MessageDialogResult::Cancel, MessageDialogResult::Ok, MessageDialogResult::Custom("Cancel".into())] { assert_eq!(close_decision(result, true), "cancel"); }
- }
+mod recent_tests {
+    use super::*;
 
+    #[test]
+    fn clear_recent_writes_empty_list_and_lists_no_targets() {
+        let directory = std::env::temp_dir().join(format!("pfdsl-clear-recent-{}", std::process::id()));
+        assert!(!directory.exists(), "test directory must be unique");
+        let destination = directory.join("recent-documents.json");
+        write_recent(&destination, &[RecentTarget { kind: "file".into(), path: "/work/flow.pfdsl".into() }]).unwrap();
+        assert_eq!(read_recent_file(&destination).unwrap().len(), 1);
+        clear_recent_file(&destination).unwrap();
+        assert_eq!(std::fs::read_to_string(&destination).unwrap(), "[]");
+        assert!(read_recent_file(&destination).unwrap().is_empty());
+        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1, "no staged file remains");
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod document_capability_tests {
+    use super::*;
+
+    #[test]
+    fn close_prompt_identifies_the_document_and_offers_save_only_when_supported() {
+        let name = "Quarterly review.pfdsl";
+        for (native_save, frontend_save, primary, prompt_action) in [
+            (true, true, "Save", "Save changes"),
+            (true, false, "Keep Editing", "Discard changes"),
+            (false, true, "Keep Editing", "Discard changes"),
+            (false, false, "Keep Editing", "Discard changes"),
+        ] {
+            let reason = (!native_save).then_some("Saving is unavailable on this platform");
+            let capability = native_directory::Capabilities {
+                save: native_save, reason, directory_tracking: "selected-path", protection_metadata: false,
+            };
+            let (message, buttons) = close_prompt(name, capability, frontend_save);
+            assert!(message.contains(name));
+            assert!(message.contains(prompt_action), "{message}");
+            if let Some(reason) = reason {
+                assert!(message.contains(reason));
+            } else if !frontend_save {
+                assert!(message.contains("could not be confirmed"), "{message}");
+            }
+            let MessageDialogButtons::YesNoCancelCustom(yes, no, cancel) = buttons else {
+                panic!("the close prompt needs three choices");
+            };
+            assert_eq!([yes, no, cancel], [primary, "Discard", "Cancel"]);
+        }
+    }
+
+    #[test]
+    fn close_decisions_keep_unsaved_changes_unless_saving_or_discarding_is_authorized() {
+        use MessageDialogResult::{Cancel, Custom, No, Ok, Yes};
+        for (result, with_save, without_save) in [
+            (Yes, "save", "cancel"),
+            (No, "discard", "cancel"),
+            (Custom("Save".into()), "save", "cancel"),
+            (Custom("Discard".into()), "discard", "discard"),
+            (Custom("Keep Editing".into()), "cancel", "cancel"),
+            (Custom("Cancel".into()), "cancel", "cancel"),
+            (Cancel, "cancel", "cancel"),
+            (Ok, "cancel", "cancel"),
+        ] {
+            assert_eq!(close_decision(result.clone(), true), with_save, "{result:?}");
+            assert_eq!(close_decision(result.clone(), false), without_save, "{result:?}");
+        }
+    }
 }

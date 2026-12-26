@@ -2,10 +2,12 @@
 
 2026-10-14の所有者指示により、実装完了・実機合格・公開完了を分離する。
 要求の正本は各Issueと[#1444の採否記録](https://github.com/takasek/pfdsl/issues/1444#issuecomment-6145651652)、実行手順は本計画、結果は[受入記録](ACCEPTANCE.md)と既存evidenceである。
-現在の対象Issue・担当・要求と試験IDの対応・対象版・公開範囲・進捗・残件は[GUI統合版の実機受入 #1445](https://github.com/takasek/pfdsl/issues/1445)で管理する。
+現在の対象版・公開範囲・進捗・残件は[GUI統合版の実機受入 #1445](https://github.com/takasek/pfdsl/issues/1445) の本文で管理する。
+候補を作ったら、配布物のSHA-256・source commit・本計画のcommitを#1445に記録し、その候補の受入はそのcommitの本計画で行う。
+#1445の旧本文にあった担当・要求と試験IDの対応表は、2026-12-05の書き直しで本文の編集履歴へ移った。
 本計画は製品版に対応する入力・操作・期待結果をGitで管理し、各試験の「対応」はこの計画版を作った時点の要求への参照である。
-Issueの増減・担当変更だけではその参照や[2026-10-14の移管記録](ACCEPTANCE-MAPPING.md)を更新せず、共通受入Issueの管理表へ新旧の対応と理由を記録する。
-既存試験を再利用できない操作・期待結果の変更は実装PRで本計画へ反映し、その版の計画を共通受入Issueから参照する。
+Issueの増減・担当変更だけではその参照や[2026-10-14の移管記録](ACCEPTANCE-MAPPING.md)を更新せず、#1445のコメントへ新旧の対応と理由を記録する。
+既存試験を再利用できない操作・期待結果の変更は実装PRで本計画へ反映し、その版の計画のcommitを候補の記録に記す。
 本計画の登録は実装や実機受入の達成を意味しない。
 各試験の「未実施」「未記入」は計画登録時の初期状態と記録項目を示す。
 実行後の現在の進捗は共通受入Issue、版別の実結果は受入記録とevidenceに追記し、進捗だけを理由に本計画を更新しない。
@@ -77,12 +79,12 @@ PR #1448の320px・source90%での文字欠け、sidebar併用時の最小26px�
 この極小幅の過去結果を未実施へ戻さず、代表幅の修正やChrome probeの成功をnativeの合格へ転写しない。
 状態：M未実施。記録：未記入。
 
-### GUI-02：Recentとフォルダサイドバー
+### GUI-02：Open Recentとフォルダサイドバー
 
 対応：#1444。対象・入力：M、フォルダ未選択、one/two、A/B。
-操作：開始時にサイドバー切替ボタンが非表示でView > Show Sidebarが無効なことを確認する。Open Folder→ファイル選択→Filesボタン／menuでsidebar閉鎖・再開→File > Recentで文書／フォルダへ再アクセスする。
+操作：開始時にサイドバー切替ボタンが非表示でView > Show Sidebarが無効なことを確認する。Open Folder→ファイル選択→Filesボタン／menuでsidebar閉鎖・再開→File > Open Recentで文書／フォルダへ再アクセスする。
 期待：フォルダ名・階層・選択が対応し、表示中はFilesボタンが現れ、閉鎖で作業幅が戻る。
-Recentを左側や開始画面へ常設せず、本文とdirtyを保つ。
+Open Recentを左側や開始画面へ常設せず、本文とdirtyを保つ。
 状態：M未実施。記録：未記入。
 
 ### GUI-03：開始画面と文書識別
@@ -129,17 +131,23 @@ BにAのSavedを現在状態として残さず、A再編集で表示を更新す
 通知消失で未保存／外部変更状態を消さず、取消でbufferと未解決状態を保つ。
 `Current diagnostics`と`Last action`を区別し、後者の発生文書を確認する（#1516）。Aの一時通知はBに表示せず、A編集後は消える。`Dismiss action notice`で一時通知を閉じ、診断と本文は保持される。Aの保存失敗はBへ切替後もAのpath付き`Save needs attention`として残り、Aを編集しても消えず、保存・回復成功で解消する。時間経過や一時通知のdismissで保存失敗を消さない。politeな読み上げで同じ通知を描画ごとに繰り返さないことも確認する。
 状態：M未実施。記録：未記入。時機未観測の変種は未実施。
-読み上げの残件（#1516）：連続入力で `Checking…` と診断件数の変化が過剰に読まれないか、複数文書の保存失敗がある状態で新規通知を出すと既存の全行が再読されないかを VoiceOver 等で確認する。
+読み上げの残件（#1516）：連続入力で `Updating diagnostics` と診断件数の変化が過剰に読まれないか、複数文書の保存失敗がある状態で新規通知を出すと既存の全行が再読されないかを VoiceOver 等で確認する。
 DOM の aria-live 属性検査や診断統合テストだけでは、この確認を完了したと扱わない。
 
 ### GUI-07：外部変更の説明とテキスト比較
 
 対応：#1444のR42〜44、#1258の既存保護。対象・入力：M、dirty A、独立writer、長い日本語・長い行・離れた挿入／削除／変更。
-操作：外部変更→保存比較で対象・Editor content/Observed disk content・各選択の結果を読む。別コピーでKeep Editing/取消、Use Disk、明示Replaceを実行し、比較中再変更と外部削除も試す。
+操作：外部変更→保存比較で対象・Editor content/Observed disk content・各選択の結果を読む。保存からの`The file changed on disk`で`Keep Editing`／`Save As…`／`Overwrite`、タブを閉じる途中では`Don't Close`／`Save As…`／`Overwrite and Close`を確認する。
+Save Asでは保存先のファイル名を含む`Replace <name>?`と`Cancel`／`Choose Another File`／`Replace`を確認する。
+削除時の`The file was deleted`は保存から`Keep Editing`／`Save Again`、閉じる途中では`Don't Close`／`Save and Close`を確認する。
+`Use the disk version?`の`Keep Editing`／`Use Disk Version`、比較中の再変更、各操作の取消も試す。
 期待：対象path・比較版・保持／利用する版、buffer/disk/未解決状態への作用と左右行対応・前後文脈を追える。
 read-only表示と色以外の差分区別を保ち、取消は内容と未解決状態を保持する。
 再競合は再確認し、file不在ではUse diskを無効にする。
 自動競合解決・確認削減を追加しない。
+各確認は表示した版だけに適用され、editorまたはdiskが再変更されたら中止する説明を保つ。
+バナーは`Saving to <path>.`で同じ保存対象の完全pathを表示し、Save As失敗後に原本と保存先が異なる場合も対象を取り違えない。
+比較は最初の違いを左右とも表示して開き、同一内容なら先頭を保つ。
 回復案内が必要な間は操作通知のdismissや現在診断の更新で失われず、回復後は解消済みの保存失敗が残らないことを確認する（#1516）。
 入口：既存の`Review and Save Here…`／`Use Current Disk Version…`と保存前比較。比較はMonacoのread-onlyな左右diff editorを使い、変更gutter・行対応・overviewと独立した長行scrollを確認する。`Editor content`と`Observed disk content`は既存のOperationPlanに束縛された版で、表示部品自身は文書やdiskを書き換えない。
 状態：M未実施。記録：未記入。#1260の構造差分とは別。
@@ -147,7 +155,7 @@ read-only表示と色以外の差分区別を保ち、取消は内容と未解�
 ### GUI-08：実ファイルの保存・終了回帰
 
 対応：#1444、完了済み#1258/#1438。対象・入力：M、A/B、Untitled、Save As新規／既存、外部変更／削除／rename、書込不能先。
-操作：Open/Folder/Recent、New→Save、Save As上書き／新規／取消、再Open、dirty tab/window/Cmd-Q/menu/Dock QuitのSave/Discard/Cancel、複数dirtyのDiscard→Cancel、保存失敗から回復を行う。
+操作：Open/Folder/Open Recent、New→Save、Save As上書き／新規／取消、再Open、dirty tab/window/Cmd-Q/menu/Dock QuitのSave/Discard/Cancel、複数dirtyのDiscard→Cancel、保存失敗から回復を行う。
 期待：選択した対象だけを保存し、取消・失敗で本文・dirty・保存先・未解決状態を保持する。
 複数tab途中取消で両本文を保持し、Discardはdiskを変えない。
 時間経過・tab/focus変更で自動保存せず、採用済み保存前検査の保証境界を維持する。
@@ -193,6 +201,8 @@ Connectionsから追加・削除・feedback切替・定義作成を適用し、e
 期待：全体図を保って対象へ移動し、editor・図・Connectionsが同じnodeを指す。
 editor操作はeditorのfocusを保ち、閉じたConnectionsを開かず、開いていれば中心を追従する。
 Connectionsの近隣移動はeditorのcursorも移し、focusはConnectionsに残す。
+近隣をa→p→aと続けて移動し、source同期中だけ近隣buttonが無効になり、完了後に再び移動できることを確認する。
+同位置への同期でも無効状態が残らず、最後の中心で辺のmenuを開いてwindowをresizeすると、menuが閉じて同じ辺へfocusが戻ることを確認する。
 図の単clickはdouble click判定の待ち時間後にConnectionsを開き、同期のechoではpanを変えず合図を繰り返さない。
 図のdouble clickは単click処理を取り消し、Connectionsを同じnodeで開いてsourceへ移動しeditorにfocusする。
 Vではsourceを閉じてからdouble clickとGo to definitionを各々試し、previewを覆わない別groupへsourceが開いてfocusすること、単click同期だけではsourceを開かないことを確認する。
@@ -279,7 +289,9 @@ API差分：`deleteConnector`／`toggleFeedback`は`nodeId/source/artifact/proce
 #1517変種：source検索でnodeを選び（Vはnode IDを選択）、Focus selected nodeを押す。
 通常nodeは100%で中央へ、表示領域より大きいnodeは100%を上限として全体が収まる倍率で中央へ移ることを確認する。
 Connectionsの表示中も残った図の領域で中央化し、panel・本文・Undoを変更しない。
-未選択、groupだけの選択、エラー中、描画中は操作を無効とし、正常化だけでは古い選択を復元しない。
+Focus selected nodeは未選択、groupだけの選択、旧図が無いエラー中と描画中は無効とし、旧図の表示中は有効とする（旧図のnodeを選択している場合）。
+回復用の描画中もFocus selected nodeを無効にし、その間に届くsource選択は次の図の完成後に適用する。
+正常化だけでは古い選択を復元しない。
 通常のsource選択は倍率を保ち、明示操作後の再描画だけで再ズームせず、FitとActual sizeは従来の意味を維持する。
 期待：初回全体を把握しFitとActual sizeを区別して戻れ、倍率表示は従来どおり100%等を示す。
 通常再描画は視点を不必要に戻さず、倍率・基本操作と説明が一致する。
@@ -297,7 +309,12 @@ sourceへの入力focus、本文・Undo、pan/zoomを復帰処理が変更せず
 削除／改名後にUndoで同IDを戻しても、自動復帰しないことを確認する。
 V036では、エディタの波線が`a >>? p`の`a`から`p`までに出ることを確認する。
 図が止まったerror表示の「Keep normal input」と「Keep feedback」をそれぞれ別の試行でkeyboardとpointerから選び、各1回のUndoで併記へ戻ることを確認する。
-期待：診断はzoom/pan外の通常サイズで読め、古い図/minimapを現行として残さない。
+期待：診断はzoom/pan外の通常サイズで読める。
+最後に妥当だった図がある場合は、同じSVGとminimap、倍率とpanを読み取り専用で保持し、現在のsourceにエラーがあることと旧版であることを常設の帯で示す。
+長い診断本文をスクロールしても帯の注意書きが見え、保存成功や通知を閉じる操作では消えず、次の妥当な描画の完了で消えることを確認する。
+旧図からConnectionsを開く操作、Actions、定義作成、Cmd/Ctrl+clickによる参照先とsubflowの表示を止め、パン・ズーム・Fit・Actual size・minimap・hoverとsource選択による追従を許す。
+旧図のnodeのダブルクリックはsourceへの移動だけを要求し、現在の解析結果に同じIDがあれば移動し、無ければ移動せず、Connectionsは開かない。
+初めから不正で旧図が無い場合は最初のエラーと空の図の領域を表示する。
 文書別件数と行列から正しい位置へ戻り、修正後現在図と操作が回復する。
 「Keep normal input」はfeedbackだけを、「Keep feedback」は通常入力だけを消し、どちらも既定として選ばれていない。
 修復後、Mはステータス表示、Vは情報メッセージで、消した接続と新しく出た診断（通常入力を消した場合のW008）を示し、図が再描画される。
@@ -387,19 +404,21 @@ MではソースのノードIDをhoverし、`Go to definition`／`Find all`を�
 artifact/processの`index`、processの複数`location`と`boundary`、groupの`color`／`parent`を含む文書で、それぞれの値がhoverへ表示されることを確認する。
 block／flow mapのquoted group keyをhoverし、label・color・parent・artifact/processのmemberを読み、同じ行のmetadata field上には宣言hoverが出ないことを確認する。
 group hoverの`Find all`と、artifact/processを対象とする定義移動・semantic巡回を区別し、既存の巡回・Undo・文書隔離を再確認する。
-右クリックまたはF1から`Go to PFDSL definition`、`Next PFDSL node occurrence`、`Previous PFDSL node occurrence`、`Find all text matching this node`を実行する。
+右クリックまたはF1から`Go to Definition`、`Next PFDSL node occurrence`、`Previous PFDSL node occurrence`、`Find all text matching this node`を実行する。
 quoted/flow keyのID上と同じ行の`label`／`owner`等のfield上を区別し、定義＋body内の同一IDの巡回・折返し、定義なしの案内を確認する。
 Find allは現行拡張と同じliteral文字列検索であり、metadata fieldを除くsemantic参照・巡回とは区別する。
 processのcommand行末の`Command` hintをhoverして複数行の内容を読み、表示だけで実行されないことを確認する。
 hoverを残したまま編集・文書切替・閉鎖し、旧版のリンクが新しい文書や版へ作用しないことを確認する。
-2026-10-21の使用感レポートの15行fixtureでも、14行目のpackage_manifestでShow Hover→撮影→Escape→本文編集を行う。
+Linuxの#1513再試験では、[採取手順](evidence/2026-10-26-linux-hover-summary/NEXT-LINUX-RUN.md)でログ採取を開始し、回収した377バイトの元fixtureの14行目のpackage_manifestでShow Hover→撮影→Escape→本文編集を行う。
+2026-11-06の回避候補と比較結果は[実装の根拠](evidence/2026-11-06-hover-role-workaround.md)と[#1513の調査レポート](https://github.com/takasek/pfdsl/issues/1513#issuecomment-6679268239)を参照する。
+#1513の追加調査は同症状の再発時に必要な範囲で再開し、以下の対照条件も再開時の参考とする。
 labelのみ、criteriaのみ、groupとcriteria、descriptionを含む場合を分け、Linux nativeではWebKitWebProcessの存否・終了時刻・stderr・利用可能な終了理由を記録する。
 Linuxで報告された3回の表示プロセス消失は原因未確定であり、Chromiumでの成功をWebKitGTKやMac nativeの合格へ転写しない。
 期待：semantic nodeとfield、定義range、全出現が正しく、図hover廃止と混同しない。
 表示hintと外部実行GUI-33を区別する。
-Go to LineはCtrl+GとF1の`Go to Line/Column...`から開き、行と列を指定して移動する。
+Go to LineはmacOSでCommand+L（他のOSではCtrl+LとCtrl+G）、F1の`Go to Line/Column...`、メニューバーの`Go › Go to Line/Column…`から開き、行と列を指定して移動する。
 無効値は移動せず、範囲外の行・列はMonaco標準の有効範囲へ補正されることを確認する。
-同名のred/blue文書を別フォルダから開き、blueでF1→Go to Line→`:3:1`→Enter→`changed_`入力→Undo、redへ切替→Ctrl+G→`:2:1`→Escapeを行う。
+同名のred/blue文書を別フォルダから開き、blueでF1→Go to Line→`:3:1`→Enter→`changed_`入力→Undo、redへ切替→Command+L→`:2:1`→Escapeを行う。
 タブ往復を繰り返し、Escapeで入力欄が閉じ、開始位置と選択へ戻り、本文・Undo履歴・別文書の位置と選択が保たれることを確認する。
 入力中のタブ切替・閉鎖、F1の`>`とGo to Lineの`:`の切替、候補の上下移動、既存FindのEscapeも確認する。
 Chromiumでの自動検証はnativeの合格にせず、#1445の版・ホスト別受入結果へ記録する。
@@ -428,7 +447,7 @@ Quick Fix候補の表示中に同じ文書を編集してから適用する時�
 依存先の座標をentry本文の位置と誤認させず、正常なstatusStyles継承への修正後は依存表示が消えることを確認する。
 期待：形式と選択境界が合い、authored未保存source/診断と依存診断を分離する。
 lenient表示と一度読んだ同じ依存snapshotを使い、別tabへ古い結果を漏らさない。
-Mでは`Current diagnostics`が最新snapshotの件数を示し、解析待ちは`Checking…`へ切り替わることを確認する（#1516）。定義追加後のW002入力案内が`Last action`に表示された後、criteriaを入力し、古い案内が消えて最新warning数が減ることを確認する。遅延した旧版の解析失敗と閉鎖済み文書の結果は現在診断へ表示しない。
+Mでは`Current diagnostics`が最新snapshotの件数を示し、解析待ちは直前の件数を残したまま`Updating diagnostics`へ切り替わり、件数ボタンが無効になることを確認する（#1516）。最初の解析が終わる前だけ`Checking…`と表示する。定義追加後のW002入力案内が`Last action`に表示された後、criteriaを入力し、古い案内が消えて最新warning数が減ることを確認する。遅延した旧版の解析失敗と閉鎖済み文書の結果は現在診断へ表示しない。
 状態：M/V各未実施。記録：未記入。
 
 ## 外部参照・構造差分・command
@@ -512,6 +531,7 @@ PNGの64megapixel超も黙って縮小しないことを確認する。
 MのAllの保存開始後にtab切替／closeを行い、結果一覧へ元文書名・版・各形式の実保存pathまたは失敗理由が残り、明示Dismissまで読めることを確認する。
 Mで保存先移動がpublication後に検出された場合は、書込み済みだがpath未確認の説明と実diskを照合し、成功pathとして扱わない。
 Vは既存export chooserの取消、Puppeteer不在によるbinary変換失敗、読取専用PNGによる書込失敗を試し、Output channelと通知の形式別結果・実保存pathを実diskと照合する。
+VのAllでは、TSVだけが既存の宛先と、部分成功後のSVGに追記した宛先で、確認に出るファイル名を照合する。取消時は新規ファイルがなく既存の内容がバイト一致し、Replaceを選んだときだけ置換されることを確かめる。
 M専用のnative保存境界や結果panelをVへ要求しない。
 期待：成功／警告／失敗と保存fileが一致し、部分成功fileを捨てず、source/dirty/Undoを変えない。
 状態：M/V各未実施。記録：未記入。不在の故障APIを前提にしない。
@@ -586,7 +606,8 @@ debug/ad-hoc署名appの成功を正式配布物へ転写しない。
 操作：Save/Save As無効理由とキー非書込み、closeの保持既定／明示Discard、外部変更の採用取消を確認する。
 期待：UI/nativeで保存不可を守り取消で本文を保つ。
 露出しない独立Quit入口は未実施と分け、Mac保存／Quitを転写しない。
-GUI-27のhover再試験も同じ対象版で行う（#1513）。配布物のSHA-256、OS・WebKitGTK版、CPU実行方式、X11/Wayland・描画環境、fixtureのSHA-256、操作時刻を固定する。撮影なし／撮影あり／自動キー操作を区別し、labelのみ・criteriaのみ・group＋criteria・descriptionありを比較する。アプリ・network・WebKitWebProcessのPIDと終了時刻、stderr、利用できるexit status・signal・crash/core・OOM情報を保存する。元ホスト、別Linux、Macの結果は別行に残す。プロセス存否だけで原因を断定せず、非再現だけで解消扱いにしない。
+以下の#1513のhover再試験は、GUI-27に記した再発時の調査再開方針に従う。
+再開時はGUI-27のhover再試験も同じ対象版で行う（#1513）。配布物のSHA-256、OS・WebKitGTK版、CPU実行方式、X11/Wayland・描画環境、fixtureのSHA-256、操作時刻を固定する。撮影なし／撮影あり／自動キー操作を区別し、labelのみ・criteriaのみ・group＋criteria・descriptionありを比較する。アプリ・network・WebKitWebProcessのPIDと終了時刻、stderr、利用できるexit status・signal・crash/core・OOM情報を保存する。元ホスト、別Linux、Macの結果は別行に残す。プロセス存否だけで原因を断定せず、非再現だけで解消扱いにしない。
 原記録の回収で得た377バイトのfixtureは [hover-rich.pfdsl.txt](evidence/2026-10-26-linux-hover-recovery/hover-rich.pfdsl.txt) をバイト列のまま `.pfdsl` へコピーして開く（SHA-256 `1a3457175367b886fff0de6d304f490be891d7dfe43f15c7df726ab3184e5933`）。
 10月23日の378バイト版とは末尾の改行が1個異なるため、両方を試す場合は別の入力条件として記録する。
 操作前にWebKitWebProcessのPIDと実ロードされたライブラリのパス・ハッシュ・版の根拠を保存し、可能な終了通知・stderr・core／OOM情報の採取を開始してから操作する。

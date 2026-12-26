@@ -127,11 +127,27 @@ mod tests {
         {
             std::os::unix::fs::symlink(&outside, selected.join("escape.yaml")).unwrap();
             assert!(read(std::slice::from_ref(&folder), &selected.join("escape.yaml")).is_err());
-            std::os::unix::fs::symlink(&outside, selected.join("escape.pfdsl")).unwrap();
         }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn document_picker_lists_nested_diagrams_and_skips_dependency_and_build_trees() {
+        let root = std::env::temp_dir().join(format!("pfdsl-picker-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let folder = Folder::open(&root).unwrap();
+        for subdir in ["flows", ".git", "flows/node_modules", "target"] {
+            fs::create_dir(root.join(subdir)).unwrap();
+            fs::write(root.join(subdir).join("nested.pfdsl"), "").unwrap();
+        }
+        fs::write(root.join("overview.pfdsl"), "").unwrap();
+        fs::write(root.join("flows/notes.md"), "").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("overview.pfdsl", root.join("alias.pfdsl")).unwrap();
         assert_eq!(
             documents(&folder).unwrap(),
-            vec![inside.to_string_lossy().into_owned()]
+            [folder.path.join("flows/nested.pfdsl"), folder.path.join("overview.pfdsl")]
+                .map(|p| p.to_string_lossy().into_owned())
         );
         fs::remove_dir_all(root).unwrap();
     }

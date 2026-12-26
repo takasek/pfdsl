@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	appendFileSync,
 	cpSync,
 	existsSync,
 	lstatSync,
-	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -18,6 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { copyTrackedFiles } from "./fixtures/copy-tracked-files.mjs";
 import { CLAUDE_GENERATED_CAPABILITY_OUTPUTS } from "./harness-inventory.mjs";
 import { decodeHarnessSources } from "./harness-source-decoder.mjs";
 
@@ -50,39 +51,23 @@ function digest(root, paths) {
 
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), "pfdsl-harness-template-"));
-	const paths = execFileSync(
-		"git",
-		[
-			"ls-files",
-			"-z",
-			"--",
-			".claude",
-			".github",
-			"docs",
-			"hooks",
-			"scripts",
-			"generated",
-			"plugin",
-			".agents",
-			".codex",
-			".claude-plugin",
-			"AGENTS.md",
-			"CLAUDE.md",
-			"package.json",
-			"packages",
-			".gitignore",
-		],
-		{ cwd: repo, encoding: "utf8" },
-	)
-		.split("\0")
-		.filter(Boolean);
-	for (const path of paths) {
-		mkdirSync(dirname(join(root, path)), { recursive: true });
-		cpSync(join(repo, path), join(root, path), {
-			recursive: true,
-			verbatimSymlinks: true,
-		});
-	}
+	copyTrackedFiles(repo, root, [
+		".claude",
+		".github",
+		"docs",
+		"hooks",
+		"scripts",
+		"generated",
+		"plugin",
+		".agents",
+		".codex",
+		".claude-plugin",
+		"AGENTS.md",
+		"CLAUDE.md",
+		"package.json",
+		"packages",
+		".gitignore",
+	]);
 	cpSync(
 		join(repo, "scripts/harness-template"),
 		join(root, "scripts/harness-template"),
@@ -130,7 +115,54 @@ it("rebuilds missing Claude outputs from canonical templates and stays byte-stab
 			"plugin",
 		])
 			rmSync(join(root, path), { recursive: true, force: true });
+		const marketplacePath = join(root, ".claude-plugin/marketplace.json");
+		const marketplace = JSON.parse(readFileSync(marketplacePath, "utf8"));
+		marketplace.plugins[0].description = "stale fixture description";
+		writeFileSync(marketplacePath, JSON.stringify(marketplace));
+		appendFileSync(
+			join(root, "docs/quality-guide.md"),
+			"\nUpdated reference fixture.\n",
+		);
 		generate(root);
+
+		const bundle = join(root, "plugin/pfdsl");
+		for (const dir of ["skills", "commands"]) {
+			const expected = readdirSync(join(root, "scripts/harness-template", dir));
+			if (dir === "skills") expected.push("pfdsl");
+			assert.deepEqual(
+				readdirSync(join(bundle, dir)).sort(),
+				expected.sort(),
+				dir,
+			);
+		}
+		const installedScript = "scripts/pfdsl/audit-issues-flow.mjs";
+		assert.deepEqual(
+			readFileSync(join(bundle, "skills/pfd-ops/install", installedScript)),
+			readFileSync(join(root, installedScript)),
+		);
+		assert.match(
+			readFileSync(
+				join(bundle, "skills/pfdsl/references/quality-guide.md"),
+				"utf8",
+			),
+			/Updated reference fixture\./,
+		);
+		const manifest = JSON.parse(
+			readFileSync(join(bundle, ".claude-plugin/plugin.json"), "utf8"),
+		);
+		const cli = JSON.parse(
+			readFileSync(join(root, "packages/cli/package.json"), "utf8"),
+		);
+		assert.equal(manifest.version, cli.version);
+		assert.ok(
+			manifest.description &&
+				manifest.description !== marketplace.plugins[0].description,
+		);
+		marketplace.plugins[0].description = manifest.description;
+		assert.deepEqual(
+			JSON.parse(readFileSync(marketplacePath, "utf8")),
+			marketplace,
+		);
 		const first = digest(root, outputs);
 		execFileSync("git", ["add", "--", ...outputs], { cwd: root });
 		generate(root);
@@ -181,7 +213,6 @@ it("rebuilds missing Claude outputs from canonical templates and stays byte-stab
 			join(root, ".codex/agents/pfd-implementer.toml"),
 			"utf8",
 		);
-		assert.match(implementer, /親 agent が `git fetch`、stage、commit/);
 		assert.match(
 			implementer,
 			/Authoritative source: scripts\/repo-agent-template\/pfd-implementer\.md/,
@@ -194,16 +225,68 @@ it("rebuilds missing Claude outputs from canonical templates and stays byte-stab
 			"pfd-lens.md",
 		]);
 		assert.equal(existsSync(join(root, "plugin/pfdsl-codex/agents")), false);
-		assert.doesNotMatch(
-			implementer,
-			/論理単位でコミットする|コミットとして仕上げる/,
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+it("omits upstream checker annotations from harness Markdown in both plugin variants", () => {
+	const root = fixture();
+	try {
+		const inputs = [
+			"scripts/harness-template/skills/pfd-ops/SKILL.md",
+			"scripts/harness-template/skills/pfd-ops/references/architecture.md",
+			"scripts/harness-template/commands/pfd-cycle.md",
+			"scripts/harness-template/agents/pfd-lens.md",
+		];
+		for (const input of inputs) {
+			const path = join(root, input);
+			writeFileSync(
+				path,
+				readFileSync(path, "utf8") +
+					"\nLiteral §8<!-- spec-ref-literal: harness fixture -->。\n<!-- ordinary -->\n", // spec-ref-literal: annotation removal fixture
+			);
+		}
+		const payload = "scripts/plugin-version-check.mjs";
+		const payloadSource = join(
+			root,
+			"scripts/harness-template/skills/pfd-ops",
+			payload,
 		);
-		const lens = readFileSync(
-			join(root, ".codex/agents/pfd-lens.toml"),
-			"utf8",
+		const payloadComment =
+			"// <!-- spec-ref-literal: JavaScript payload fixture -->\n";
+		writeFileSync(
+			payloadSource,
+			readFileSync(payloadSource, "utf8") + payloadComment,
 		);
-		assert.match(lens, /`rg` と `sed`/);
-		assert.doesNotMatch(lens, /を Read して|を Read する/);
+		generate(root);
+		for (const output of [
+			"plugin/pfdsl/skills/pfd-ops/SKILL.md",
+			"plugin/pfdsl/skills/pfd-ops/references/architecture.md",
+			"plugin/pfdsl/commands/pfd-cycle.md",
+			"plugin/pfdsl/agents/pfd-lens.md",
+			"plugin/pfdsl-codex/skills/pfd-ops/SKILL.md",
+			"plugin/pfdsl-codex/skills/pfd-ops/references/architecture.md",
+			"plugin/pfdsl-codex/skills/pfd-cycle/SKILL.md",
+			".codex/agents/pfd-lens.toml",
+		]) {
+			const text = readFileSync(join(root, output), "utf8");
+			assert.doesNotMatch(text, /<!--\s*spec-ref-literal:/, output);
+			assert.ok(text.includes("Literal §8。"), output); // spec-ref-literal: literal example must remain
+			assert.ok(text.includes("<!-- ordinary -->"), output);
+		}
+		for (const input of inputs)
+			assert.match(
+				readFileSync(join(root, input), "utf8"),
+				/<!-- spec-ref-literal:/,
+			);
+		for (const plugin of ["pfdsl", "pfdsl-codex"])
+			assert.ok(
+				readFileSync(
+					join(root, `plugin/${plugin}/skills/pfd-ops/${payload}`),
+					"utf8",
+				).includes(payloadComment),
+			);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

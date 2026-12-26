@@ -1,16 +1,34 @@
+export {
+	IMarkdownRendererService,
+	IOpenerService,
+	MarkdownRendererService,
+	StandaloneServices,
+} from "./markdown-service-stub.mjs";
 // Controlled Monaco boundary; document-tab and formatting stay production code.
 export const instances = [];
 export const language = {};
 export const Uri = { parse: (value) => value };
 export const MarkerSeverity = { Error: 8, Warning: 4, Info: 2 };
+export const KeyMod = { CtrlCmd: 2048, WinCtrl: 256 };
+export const KeyCode = { KeyG: 37, KeyL: 42 };
 export const editor = {
+	addKeybindingRules() {},
 	registerLinkOpener() {
 		return { dispose() {} };
 	},
 	createModel(source) {
 		const range = { fullDocument: true };
+		let text = source,
+			version = 1;
 		return {
-			source,
+			get source() {
+				return text;
+			},
+			set source(value) {
+				text = value;
+				version++;
+			},
+			getVersionId: () => version,
 			getFullModelRange: () => range,
 			dispose() {
 				this.disposed = true;

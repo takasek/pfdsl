@@ -23,15 +23,14 @@ try {
 		plugins: [
 			{
 				name: "goto-line-workspace-fixtures",
-				transform(code, id) {
-					if (id === join(root, "src/main.ts"))
-						return `${code}
-import * as navigationMonaco from "monaco-editor/editor/editor.api.js";
-window.navigationWorkspace = {
- open: openDocument, active: () => active?.tab,
- tabs: () => [...opened].map(entry => entry.tab),
- editors: () => navigationMonaco.editor.getEditors(),
-};`;
+				transformIndexHtml: {
+					order: "pre",
+					handler(html) {
+						return html.replace(
+							"/src/main.ts",
+							"/test/helpers/browser-entry.mjs",
+						);
+					},
 				},
 			},
 		],
@@ -46,15 +45,14 @@ window.navigationWorkspace = {
 	const page = await browser.newPage({
 		viewport: { width: 1180, height: 812 },
 	});
-	page.setDefaultTimeout(5000);
 	const errors = [];
 	page.on("pageerror", (error) => errors.push(error.message));
 	await page.goto(server.resolvedUrls.local[0]);
 	await page.waitForFunction(() => !!window.navigationWorkspace);
-	await page.evaluate(() => {
+	await page.evaluate(async () => {
 		for (const [index, folder] of ["red", "blue"].entries()) {
 			const source = `# ${folder}\n# navigation\na >> p -> b\n`;
-			window.navigationWorkspace.open("flow.pfdsl", source, {
+			await window.navigationWorkspace.open({
 				id: index + 1,
 				path: `/work/${folder}/shared/flow.pfdsl`,
 				source,
@@ -81,7 +79,7 @@ window.navigationWorkspace = {
 		await page.evaluate(() => window.navigationWorkspace.active().focus());
 	};
 	const open = async () => {
-		await page.keyboard.press("Control+g");
+		await page.keyboard.press("ControlOrMeta+l");
 		await input.waitFor({ state: "visible" });
 	};
 	const close = async (key) => {
@@ -89,7 +87,7 @@ window.navigationWorkspace = {
 		await input.waitFor({ state: "hidden" });
 	};
 	const originals = await source();
-	// #1518's exact F1 -> edit/Undo -> other tab -> Ctrl+G/Escape sequence.
+	// #1518's exact F1 -> edit/Undo -> other tab -> Go to Line key/Escape sequence.
 	await page.evaluate(() => window.navigationWorkspace.active().focus());
 	await page.keyboard.press("F1");
 	await input.fill(">Go to Line");
@@ -117,7 +115,9 @@ window.navigationWorkspace = {
 	await input.fill(":2:1");
 	await close("Escape");
 	assert.deepEqual(await position(0), before);
-	console.log("PASS reported F1, edit/Undo, cross-tab Ctrl+G/Escape scenario");
+	console.log(
+		"PASS reported F1, edit/Undo, cross-tab Go to Line key/Escape scenario",
+	);
 	await page.evaluate(() =>
 		window.navigationWorkspace.editors()[0].setSelection({
 			startLineNumber: 1,
@@ -184,14 +184,21 @@ window.navigationWorkspace = {
 	await close("Enter");
 	assert.deepEqual(await position(0), { lineNumber: 2, column: 2 });
 	await open();
-	await input.fill(">Go to Line");
-	await page
-		.locator(".quick-input-widget:visible .monaco-list-row")
-		.filter({ hasText: "Go to Line" })
-		.first()
-		.waitFor();
+	await input.fill(">PFDSL node occurrence");
+	const candidates = page.getByRole("option", {
+		name: /PFDSL node occurrence/i,
+	});
+	await candidates.nth(1).waitFor();
+	const [first, second] = await candidates.evaluateAll((rows) =>
+		rows.map((row) => row.id),
+	);
+	const activeCandidate = () => input.getAttribute("aria-activedescendant");
+	assert.notEqual(first, second);
+	assert.equal(await activeCandidate(), first);
 	await page.keyboard.press("ArrowDown");
+	assert.equal(await activeCandidate(), second);
 	await page.keyboard.press("ArrowUp");
+	assert.equal(await activeCandidate(), first);
 	await close("Escape");
 	console.log(
 		"PASS F1/prefix transitions and command candidate keyboard navigation",
@@ -223,14 +230,12 @@ window.navigationWorkspace = {
 	assert.deepEqual(await source(), originals);
 	const retainedSelections = await selections();
 	// A clean, unsaved tab exercises disposal without native inspect_document calls.
-	await page.evaluate(() =>
-		window.navigationWorkspace.open("Closing", "# closing\na >> p -> b\n"),
-	);
+	await page.evaluate(() => window.navigationWorkspace.new());
 	await page.evaluate(() => window.navigationWorkspace.active().focus());
 	await open();
 	await input.fill(":1:1");
 	await page
-		.getByRole("button", { name: "Close Closing", exact: true })
+		.getByRole("button", { name: "Close Untitled 1", exact: true })
 		.click();
 	await page.waitForFunction(
 		() => window.navigationWorkspace.tabs().length === 2,

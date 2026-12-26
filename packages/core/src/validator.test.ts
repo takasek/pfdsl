@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { analyzeSource } from "./index.js";
 import { lex } from "./lexer.js";
 import { normalize } from "./normalizer.js";
 import { parseTokens } from "./parser.js";
@@ -26,10 +27,8 @@ function codes(
 }
 
 describe("validate", () => {
-	it("valid graph: no errors", () => {
-		expect(
-			diagnose("A >> P -> B").filter((d) => d.severity === "error"),
-		).toHaveLength(0);
+	it("an empty document has no diagnostics", () => {
+		expect(diagnose("")).toEqual([]);
 	});
 
 	it("V001: single-source violation (two processes generate same artifact)", () => {
@@ -41,51 +40,23 @@ describe("validate", () => {
 		expect(codes("A >> P -> C\nC >>? Q\nB >> Q -> D")).not.toContain("V001");
 	});
 
-	it("V002: process with no inputs", () => {
-		expect(codes("P -> B")).toContain("V002");
-	});
-
-	it("V002 severity is warning by default, error with --strict", () => {
-		const diags = diagnose("P -> B");
-		expect(diags.find((d) => d.code === "V002")?.severity).toBe("warning");
-		const strictDiags = diagnose("P -> B", null, { strict: true });
-		expect(strictDiags.find((d) => d.code === "V002")?.severity).toBe("error");
-	});
-
-	it("W008: process whose only input is feedback", () => {
-		expect(codes("A >> P -> B\nB >>? Q -> C")).toContain("W008");
+	it.each([
+		["P -> B", "V002", "P"],
+		["A >> P", "V003", "P"],
+		["A >> P -> B\nB >>? Q -> C", "W008", "Q"],
+	])("%s reports only %s and promotes it in strict mode", (src, code, id) => {
+		expect(diagnose(src)).toMatchObject([
+			{ code, severity: "warning", nodeIds: [id] },
+		]);
+		expect(diagnose(src, null, { strict: true })).toMatchObject([
+			{ code, severity: "error", nodeIds: [id] },
+		]);
 	});
 
 	it("W008: not emitted once the process has a normal input", () => {
 		expect(codes("A >> P -> B\n[A, B] >> Q -> C\nB >>? Q")).not.toContain(
 			"W008",
 		);
-	});
-
-	it("W008: not emitted for a process with no inputs at all (V002 covers it)", () => {
-		expect(codes("P -> B")).not.toContain("W008");
-	});
-
-	it("W008 severity is warning by default, error with --strict", () => {
-		const src = "A >> P -> B\nB >>? Q -> C";
-		expect(diagnose(src).find((d) => d.code === "W008")?.severity).toBe(
-			"warning",
-		);
-		expect(
-			diagnose(src, null, { strict: true }).find((d) => d.code === "W008")
-				?.severity,
-		).toBe("error");
-	});
-
-	it("V003: process with no outputs", () => {
-		expect(codes("A >> P")).toContain("V003");
-	});
-
-	it("V003 severity is warning by default, error with --strict", () => {
-		const diags = diagnose("A >> P");
-		expect(diags.find((d) => d.code === "V003")?.severity).toBe("warning");
-		const strictDiags = diagnose("A >> P", null, { strict: true });
-		expect(strictDiags.find((d) => d.code === "V003")?.severity).toBe("error");
 	});
 
 	it("V004: parts member is a process", () => {
@@ -108,7 +79,7 @@ describe("validate", () => {
 	it("V005: parts self-reference, which is also reported as a one-node cycle", () => {
 		const fm: Frontmatter = { artifact: { A: { parts: ["A"] } } };
 		const diags = diagnose("A >> P -> B", fm);
-		// Both fire, and that is the intended set: §15.5 lists self-reference and
+		// Both fire, and that is the intended set: [[SPEC_parts_constraint]] lists self-reference and
 		// cycle as separate errors, and suppressing V006 here would make the
 		// cycle walk depend on another rule's findings. Pinned as a set so a
 		// future change to either rule has to state which one it means.
@@ -124,7 +95,7 @@ describe("validate", () => {
 	});
 
 	it("a feedback edge from outside a subflow process's downstream stays silent", () => {
-		// §15.3 permits both a disconnected feedback artifact and a downstream
+		// [[SPEC_feedback_validity_constraint]] permits both a disconnected feedback artifact and a downstream
 		// one, and the primary graph cannot tell a disconnected-but-wirable edge
 		// from a legitimate generation loop — so nothing is reported here.
 		const fm: Frontmatter = { process: { P: { subflow: "./child.pfdsl" } } };
@@ -132,12 +103,8 @@ describe("validate", () => {
 		expect(diags.filter((d) => d.code.startsWith("W0"))).toHaveLength(0);
 	});
 
-	it("valid chain: no errors", () => {
-		expect(
-			diagnose("req >> design -> spec\nspec >> impl -> code").filter(
-				(d) => d.severity === "error",
-			),
-		).toHaveLength(0);
+	it("a valid chain has no diagnostics", () => {
+		expect(diagnose("req >> design -> spec\nspec >> impl -> code")).toEqual([]);
 	});
 
 	it("does not crash when an artifact node is declared with no value (YAML null, #490)", () => {
@@ -278,20 +245,12 @@ a >> design -> b
 	});
 
 	it("V002/V003: isolated process (no edges) does not trigger completeness errors", () => {
-		const cs = codes("idle_process");
-		expect(cs).not.toContain("V002");
-		expect(cs).not.toContain("V003");
+		expect(
+			diagnose("idle_process", { process: { idle_process: {} } }),
+		).toMatchObject([{ code: "V020", nodeIds: ["idle_process"] }]);
 	});
 
 	describe("W001: parts member without edges", () => {
-		it("warns when a parts member has no edges in the graph", () => {
-			const fm: Frontmatter = {
-				artifact: { bundle: { parts: ["orphan"] } },
-			};
-			// 'orphan' appears only in parts, never in body edges
-			expect(codes("A >> P -> bundle", fm)).toContain("W001");
-		});
-
 		it("does not warn when a parts member participates in at least one edge", () => {
 			const fm: Frontmatter = {
 				artifact: { bundle: { parts: ["piece"] } },
@@ -302,57 +261,37 @@ a >> design -> b
 			);
 		});
 
-		it("warning severity is 'warning', not 'error'", () => {
-			const fm: Frontmatter = {
-				artifact: { bundle: { parts: ["orphan"] } },
-			};
-			const diags = diagnose("A >> P -> bundle", fm);
-			const w001 = diags.find((d) => d.code === "W001");
-			expect(w001?.severity).toBe("warning");
+		it("warns when a parts member has no edges", () => {
+			const fm: Frontmatter = { artifact: { bundle: { parts: ["orphan"] } } };
+			const diagnostics = diagnose("A >> P -> bundle", fm).filter(
+				(d) => d.code === "W001",
+			);
+			expect(diagnostics).toMatchObject([{ severity: "warning" }]);
 		});
 	});
 
 	describe("V011: strict-mode feedback validation", () => {
-		function strictCodes(src: string): string[] {
-			const { tokens } = lex(src);
-			const { document } = parseTokens(tokens);
-			const { edges, nodeKinds } = normalize(document, null);
-			return validate(edges, nodeKinds, null, { strict: true }).map(
-				(d) => d.code,
-			);
-		}
-
-		it("does not report V011 in non-strict mode even when feedback target is unreachable", () => {
-			// X >>? P  — X is never produced by P in primary graph
-			expect(codes("a >> p -> b\nx >>? p")).not.toContain("V011");
-		});
-
 		it("does not report V011 in strict mode when P can reach A in the primary graph", () => {
 			// a >> p -> b   b >>? p   p produces b in primary, so feedback b>>?p is valid
-			expect(strictCodes("a >> p -> b\nb >>? p")).not.toContain("V011");
+			expect(
+				codes("a >> p -> b\nb >>? p", null, { strict: true }),
+			).not.toContain("V011");
 		});
 
 		it("does not report V011 in strict mode for a disconnected feedback artifact", () => {
 			// x belongs to an unrelated subgraph and is never reachable from or to p;
 			// this is a legitimate auxiliary feedback input (issue #478)
-			expect(strictCodes("a >> p -> b\nx >>? p")).not.toContain("V011");
+			expect(
+				codes("a >> p -> b\nx >>? p", null, { strict: true }),
+			).not.toContain("V011");
 		});
 
-		it("reports V011 in strict mode when the feedback artifact is already an upstream ancestor of the process (reverse cycle)", () => {
-			// a >> p -> b -> q -> c   a already reaches q via the primary graph,
-			// so declaring a >>? q is a genuine reverse cycle, not a legitimate feedback loop
-			expect(strictCodes("a >> p -> b\nb >> q -> c\na >>? q")).toContain(
-				"V011",
-			);
-		});
-
-		it("V011 severity is error", () => {
-			const { tokens } = lex("a >> p -> b\nb >> q -> c\na >>? q");
-			const { document } = parseTokens(tokens);
-			const { edges, nodeKinds } = normalize(document, null);
-			const diags = validate(edges, nodeKinds, null, { strict: true });
-			const v011 = diags.find((d) => d.code === "V011");
-			expect(v011?.severity).toBe("error");
+		it("reports upstream feedback as an error only in strict mode", () => {
+			const src = "a >> p -> b\nb >> q -> c\na >>? q";
+			expect(diagnose(src)).toEqual([]);
+			expect(diagnose(src, null, { strict: true })).toMatchObject([
+				{ code: "V011", severity: "error" },
+			]);
 		});
 	});
 
@@ -503,22 +442,8 @@ a >> design -> b
 	});
 
 	describe("V010: primary-graph cycle detection", () => {
-		it("detects a direct cycle between two processes", () => {
-			// a >> p -> b  +  b >> q -> a  forms a cycle in the primary graph
-			expect(codes("a >> p -> b\nb >> q -> a")).toContain("V010");
-		});
-
 		it("detects a longer cycle spanning three processes", () => {
 			expect(codes("a >> p -> b\nb >> q -> c\nc >> r -> a")).toContain("V010");
-		});
-
-		it("reports all independent cycles, not just the first", () => {
-			// Two disjoint cycles: a→p→b→q→a and c→r→d→s→c. Reporting only the
-			// first would leave the second silent until the first is fixed, one
-			// re-run per cycle. V019 already reports every revises cycle; the
-			// primary-graph check answers the same way.
-			const cs = codes("a >> p -> b\nb >> q -> a\nc >> r -> d\nd >> s -> c");
-			expect(cs.filter((c) => c === "V010")).toHaveLength(2);
 		});
 
 		it("each V010 names an edge of the cycle it reports, so the two are distinguishable", () => {
@@ -535,6 +460,7 @@ a >> design -> b
 					const [, from, to] = d.message.match(/'([^']+)' → '([^']+)'/) ?? [];
 					return { from, to };
 				});
+			expect(reported).toHaveLength(2);
 			expect(
 				reported.filter(
 					(e) => firstCycle.has(e.from ?? "") && firstCycle.has(e.to ?? ""),
@@ -547,12 +473,6 @@ a >> design -> b
 			).toHaveLength(1);
 		});
 
-		it("does not report V010 for a valid acyclic graph", () => {
-			expect(
-				codes("req >> design -> spec\nspec >> impl -> code"),
-			).not.toContain("V010");
-		});
-
 		it("does not report V010 when only a feedback edge forms the return path", () => {
 			// primary: a >> p -> b. feedback: b >>? p. No primary-graph cycle.
 			expect(codes("a >> p -> b\nb >>? p")).not.toContain("V010");
@@ -563,12 +483,6 @@ a >> design -> b
 		// W002 applies only to produced artifacts (has a producer process).
 		// Source artifacts (input-only, no producer) are exempt.
 		// In "A >> P -> B": A is source, B is produced.
-
-		it("warns when produced artifact has no criteria field", () => {
-			const fm: Frontmatter = { artifact: { B: { status: "done" } } };
-			const diags = diagnose("A >> P -> B", fm);
-			expect(diags.map((d) => d.code)).toContain("W002");
-		});
 
 		it("warns when produced wip artifact has no criteria field", () => {
 			const fm: Frontmatter = { artifact: { B: { status: "wip" } } };
@@ -598,21 +512,17 @@ a >> design -> b
 			expect(codes("A >> P -> B")).not.toContain("W002");
 		});
 
-		it("W002 severity is warning in non-strict mode", () => {
+		it("promotes a produced artifact without criteria from warning to error in strict mode", () => {
 			const fm: Frontmatter = { artifact: { B: { status: "done" } } };
-			const diags = diagnose("A >> P -> B", fm);
-			const w002 = diags.find((d) => d.code === "W002");
-			expect(w002?.severity).toBe("warning");
-		});
-
-		it("W002 becomes error in strict mode", () => {
-			const { tokens } = lex("A >> P -> B");
-			const { document } = parseTokens(tokens);
-			const fm: Frontmatter = { artifact: { B: { status: "done" } } };
-			const { edges, nodeKinds } = normalize(document, fm);
-			const diags = validate(edges, nodeKinds, fm, { strict: true });
-			const w002 = diags.find((d) => d.code === "W002");
-			expect(w002?.severity).toBe("error");
+			for (const [options, severity] of [
+				[undefined, "warning"],
+				[{ strict: true }, "error"],
+			] as const) {
+				const diagnostics = diagnose("A >> P -> B", fm, options).filter(
+					(d) => d.code === "W002",
+				);
+				expect(diagnostics).toMatchObject([{ severity }]);
+			}
 		});
 
 		it("no W002 when produced artifact has criteria", () => {
@@ -788,20 +698,13 @@ a >> design -> b
 	});
 
 	describe("V023: subflow on artifact", () => {
-		it("errors when subflow key is set on an artifact", () => {
+		it("errors when subflow is set on an artifact", () => {
 			const fm = {
 				artifact: { A: { subflow: "./child.pfdsl" } },
 			} as unknown as Frontmatter;
-			expect(codes("A >> P -> B", fm)).toContain("V023");
-		});
-
-		it("V023 severity is error", () => {
-			const fm = {
-				artifact: { A: { subflow: "./child.pfdsl" } },
-			} as unknown as Frontmatter;
-			const diags = diagnose("A >> P -> B", fm);
-			const v023 = diags.find((d) => d.code === "V023");
-			expect(v023?.severity).toBe("error");
+			expect(diagnose("A >> P -> B", fm)).toMatchObject([
+				{ code: "V023", severity: "error" },
+			]);
 		});
 
 		it("no V023 when subflow is on a process (not artifact)", () => {
@@ -813,20 +716,13 @@ a >> design -> b
 	});
 
 	describe("V024: boundary without subflow", () => {
-		it("errors when boundary is set on a process without subflow", () => {
+		it("errors when a process has boundary mappings without a subflow", () => {
 			const fm = {
 				process: { P: { boundary: { order: "incoming_order" } } },
 			} as unknown as Frontmatter;
-			expect(codes("A >> P -> B", fm)).toContain("V024");
-		});
-
-		it("V024 severity is error", () => {
-			const fm = {
-				process: { P: { boundary: { order: "incoming_order" } } },
-			} as unknown as Frontmatter;
-			const diags = diagnose("A >> P -> B", fm);
-			const v024 = diags.find((d) => d.code === "V024");
-			expect(v024?.severity).toBe("error");
+			expect(diagnose("A >> P -> B", fm)).toMatchObject([
+				{ code: "V024", severity: "error" },
+			]);
 		});
 
 		it("no V024 when process has both boundary and subflow", () => {
@@ -849,10 +745,10 @@ a >> design -> b
 		});
 	});
 
-	// §16 requires every cycle-detecting code to report one diagnostic per
+	// the diagnostic code table requires every cycle-detecting code to report one diagnostic per
 	// independent cycle. V010 used to stop after the first; these lock the rule
 	// for the codes that live in this module so none of them regresses to it.
-	describe("cycle codes report every independent cycle (§16)", () => {
+	describe("cycle codes report every independent cycle (the diagnostic code table)", () => {
 		it("V006 reports both disjoint parts cycles", () => {
 			const fm: Frontmatter = {
 				artifact: {
@@ -881,26 +777,11 @@ a >> design -> b
 	});
 
 	describe("V025: cycle in group parent chain", () => {
-		it("errors when group parent forms a direct cycle (A → B → A)", () => {
-			const fm: Frontmatter = {
-				group: {
-					g1: { parent: "g2" },
-					g2: { parent: "g1" },
-				},
-			};
-			expect(codes("A >> P -> B", fm)).toContain("V025");
-		});
-
-		it("V025 severity is error", () => {
-			const fm: Frontmatter = {
-				group: {
-					g1: { parent: "g2" },
-					g2: { parent: "g1" },
-				},
-			};
-			const diags = diagnose("A >> P -> B", fm);
-			const v025 = diags.find((d) => d.code === "V025");
-			expect(v025?.severity).toBe("error");
+		it("errors for a two-group parent cycle", () => {
+			const fm = { group: { g1: { parent: "g2" }, g2: { parent: "g1" } } };
+			expect(diagnose("A >> P -> B", fm)).toMatchObject([
+				{ code: "V025", severity: "error" },
+			]);
 		});
 
 		it("errors when group parent forms a longer cycle (A → B → C → A)", () => {
@@ -1045,19 +926,22 @@ a >> design -> b
 	});
 
 	describe("V020: orphaned process (frontmatter-declared, no edges)", () => {
-		it("errors when a frontmatter process has no edges", () => {
-			const fm: Frontmatter = { process: { orphan: {} } };
-			expect(codes("", fm)).toContain("V020");
-		});
-
 		it("V020 severity is warning by default, error with --strict", () => {
-			const fm: Frontmatter = { process: { orphan: {} } };
-			const diags = diagnose("", fm);
-			expect(diags.find((d) => d.code === "V020")?.severity).toBe("warning");
-			const strictDiags = diagnose("", fm, { strict: true });
-			expect(strictDiags.find((d) => d.code === "V020")?.severity).toBe(
-				"error",
-			);
+			const ids = ["ghost", "other"];
+			const fm: Frontmatter = { process: { ghost: {}, other: {} } };
+			for (const strict of [false, true]) {
+				const diags = diagnose("", fm, { strict });
+				expect(diags).toHaveLength(ids.length);
+				for (const id of ids) {
+					expect(diags).toContainEqual(
+						expect.objectContaining({
+							code: "V020",
+							severity: strict ? "error" : "warning",
+							nodeIds: [id],
+						}),
+					);
+				}
+			}
 		});
 
 		it("no V020 when process participates in edges", () => {
@@ -1100,11 +984,6 @@ a >> design -> b
 	});
 
 	describe("W006: type omitted under ready gate (#308)", () => {
-		it("warns when readyGate is set and type is absent", () => {
-			const fm: Frontmatter = {};
-			expect(codes("A >> P -> B", fm, { readyGate: true })).toContain("W006");
-		});
-
 		it("no W006 when type: roadmap is explicit, even under readyGate", () => {
 			const fm: Frontmatter = { type: "roadmap" };
 			expect(codes("A >> P -> B", fm, { readyGate: true })).not.toContain(
@@ -1117,12 +996,11 @@ a >> design -> b
 			expect(codes("A >> P -> B", fm)).not.toContain("W006");
 		});
 
-		it("W006 severity is warning", () => {
-			const fm: Frontmatter = {};
-			const w006 = diagnose("A >> P -> B", fm, { readyGate: true }).find(
-				(d) => d.code === "W006",
-			);
-			expect(w006?.severity).toBe("warning");
+		it("warns when the ready gate sees no type declaration", () => {
+			const fm = {};
+			expect(diagnose("A >> P -> B", fm, { readyGate: true })).toMatchObject([
+				{ code: "W006", severity: "warning" },
+			]);
 		});
 	});
 
@@ -1195,26 +1073,20 @@ a >> design -> b
 			expect(diags.filter((d) => d.code === "W007")).toHaveLength(2);
 		});
 
-		it("W007 severity is warning in non-strict mode", () => {
+		it("promotes status on a workflow artifact from warning to error in strict mode", () => {
 			const fm: Frontmatter = {
 				type: "workflow",
 				artifact: { B: { status: "wip" } },
 			};
-			const w007 = diagnose("A >> P -> B", fm).find((d) => d.code === "W007");
-			expect(w007?.severity).toBe("warning");
-		});
-
-		it("W007 becomes error in strict mode", () => {
-			const fm: Frontmatter = {
-				type: "workflow",
-				artifact: { B: { status: "wip" } },
-			};
-			const { tokens } = lex("A >> P -> B");
-			const { document } = parseTokens(tokens);
-			const { edges, nodeKinds } = normalize(document, fm);
-			const diags = validate(edges, nodeKinds, fm, { strict: true });
-			const w007 = diags.find((d) => d.code === "W007");
-			expect(w007?.severity).toBe("error");
+			for (const [options, severity] of [
+				[undefined, "warning"],
+				[{ strict: true }, "error"],
+			] as const) {
+				const diagnostics = diagnose("A >> P -> B", fm, options).filter(
+					(d) => d.code === "W007",
+				);
+				expect(diagnostics).toMatchObject([{ severity }]);
+			}
 		});
 	});
 
@@ -1261,7 +1133,7 @@ a >> design -> b
 
 		it("does not flag process ids, only artifacts", () => {
 			// P has no frontmatter process: entry either, but V035 looks only at
-			// artifacts — a process's own declaration gap is V020/V003 territory.
+			// artifacts — a process needs no declaration (spec [[SPEC_roadmap_artifact_declaration_and_status]], #1598).
 			const fm: Frontmatter = {
 				type: "roadmap",
 				artifact: { A: { status: "done" }, C: { status: "todo" } },
@@ -1270,6 +1142,20 @@ a >> design -> b
 			expect(
 				diags.filter((d) => d.code === "V035" && d.message.includes("'P'")),
 			).toHaveLength(0);
+		});
+
+		// [[SPEC_roadmap_artifact_declaration_and_status]] says a roadmap process needs no frontmatter declaration: no
+		// rule reports the missing declaration itself, in either mode (#1598).
+		it("reports nothing for an undeclared process whose inputs and outputs are complete", () => {
+			const fm: Frontmatter = {
+				type: "roadmap",
+				artifact: {
+					A: { status: "done", criteria: "exists" },
+					C: { status: "todo", criteria: "exists" },
+				},
+			};
+			expect(codes("A >> P -> C", fm)).toEqual([]);
+			expect(codes("A >> P -> C", fm, { strict: true })).toEqual([]);
 		});
 
 		it("reports one diagnostic per undeclared artifact", () => {
@@ -1364,5 +1250,144 @@ a >> design -> b
 			expect(bMsg).toMatch(/status/);
 			expect(ghostMsg).not.toBe(bMsg);
 		});
+	});
+});
+
+describe("graph diagnostic ranges", () => {
+	/** Line/column spans of one code's diagnostics, with the parsed document available. */
+	function spans(src: string, code: string, options: ValidateOptions = {}) {
+		const { tokens } = lex(src);
+		const { document } = parseTokens(tokens);
+		return diagnose(src, null, { ...options, document })
+			.filter((d) => d.code === code)
+			.map(({ range: { start, end } }) => [
+				[start.line, start.column],
+				[end.line, end.column],
+			]);
+	}
+
+	it("V010 spans the output edge its message names", () => {
+		expect(spans("a >> p -> b\nb >> q -> a", "V010")).toEqual([
+			[
+				[2, 6],
+				[2, 12],
+			],
+		]);
+	});
+
+	it("V010 spans the input edge its message names", () => {
+		expect(spans("x >> q -> a\na >> p -> b\nb >> q", "V010")).toEqual([
+			[
+				[3, 1],
+				[3, 7],
+			],
+		]);
+	});
+
+	it("V001 spans the output edge of the second producer", () => {
+		expect(spans("A >> P -> C\nB >> Q -> C", "V001")).toEqual([
+			[
+				[2, 6],
+				[2, 12],
+			],
+		]);
+	});
+
+	it("V002 spans the process ID where it first appears in the body", () => {
+		expect(spans("a >> q -> b\np -> c\np -> d", "V002")).toEqual([
+			[
+				[2, 1],
+				[2, 2],
+			],
+		]);
+	});
+
+	it("V003 spans the process ID where it first appears in the body", () => {
+		expect(spans("a >> q -> b\nb >> p", "V003")).toEqual([
+			[
+				[2, 6],
+				[2, 7],
+			],
+		]);
+	});
+
+	it("W008 spans the process ID where it first appears in the body", () => {
+		expect(spans("a >> q -> b\nb >>? p -> c", "W008")).toEqual([
+			[
+				[2, 7],
+				[2, 8],
+			],
+		]);
+	});
+
+	it("V011 spans the feedback edge that closes the reverse cycle", () => {
+		expect(
+			spans("a >> p -> b\nb >> q -> c\na >>? q", "V011", { strict: true }),
+		).toEqual([
+			[
+				[3, 1],
+				[3, 8],
+			],
+		]);
+	});
+
+	it("V003 ignores an earlier use of the same ID as an artifact", () => {
+		const { tokens } = lex("a >> p\np >> a");
+		const { document } = parseTokens(tokens);
+		const diag = diagnose("a >> p\np >> a", null, { document }).find(
+			(d) => d.code === "V003" && d.message.includes("'a'"),
+		);
+		expect(diag?.range.start).toMatchObject({ line: 2, column: 6 });
+	});
+
+	it("V010 spans the named edge when a declared kind conflicts with its use", () => {
+		const source =
+			"---\nartifact: {p: {label: P}, q: {label: Q}}\n---\na >> p\np -> a\n";
+		const cycles = analyzeSource(source).diagnostics.filter(
+			(d) => d.code === "V010",
+		);
+		expect(cycles.length).toBeGreaterThan(0);
+		for (const d of cycles) expect(d.range.start.line).toBeGreaterThan(3);
+	});
+
+	it("V020 spans the process declaration in front matter", () => {
+		const source = "---\nprocess:\n  orphan: { label: O }\n---\na >> p -> b\n";
+		const diag = analyzeSource(source).diagnostics.find(
+			(d) => d.code === "V020",
+		);
+		expect(diag?.range.start).toMatchObject({ line: 3, column: 3 });
+	});
+
+	it("keeps the document start for these codes without a parsed document", () => {
+		const zero = {
+			start: { line: 1, column: 1, offset: 0 },
+			end: { line: 1, column: 1, offset: 0 },
+		};
+		const diags = diagnose("a >> q -> b\nb >> p\nb >> q -> a\nr -> b").filter(
+			(d) => ["V001", "V002", "V003", "V010"].includes(d.code),
+		);
+		expect([...new Set(diags.map((d) => d.code))].sort()).toEqual([
+			"V001",
+			"V002",
+			"V003",
+			"V010",
+		]);
+		for (const d of diags) expect(d.range).toEqual(zero);
+	});
+
+	it("reads no statements when no graph diagnostic needs a position", () => {
+		const { tokens } = lex("a >> p -> b");
+		const { document } = parseTokens(tokens);
+		const { edges, nodeKinds } = normalize(document, null);
+		let reads = 0;
+		const counted = {
+			type: document.type,
+			get statements() {
+				reads++;
+				return document.statements;
+			},
+		};
+		validate(edges, nodeKinds, null, { document: counted });
+		expect(reads).toBe(0);
 	});
 });

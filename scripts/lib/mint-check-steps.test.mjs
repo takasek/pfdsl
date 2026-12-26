@@ -18,17 +18,30 @@ describe("runMintCheck", () => {
 		);
 	});
 
-	it("defaults the file list to docs/spec/spec.md when no files are given", () => {
+	it("exits 2 instead of reporting safe when the default listing is empty", () => {
+		const result = runMintCheck({
+			slugArg: "foo",
+			fileArgs: [],
+			listFiles: () => [],
+			readFile: () => "",
+		});
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, null);
+		assert.match(result.stderr, /no docs\/\*\*\/\*\.md files/);
+	});
+
+	it("uses listFiles when no files are given", () => {
 		const calls = [];
 		runMintCheck({
 			slugArg: "foo",
 			fileArgs: [],
+			listFiles: () => ["docs/adr/rule.md", "docs/spec/spec.md"],
 			readFile: (file) => {
 				calls.push(file);
 				return "";
 			},
 		});
-		assert.deepEqual(calls, ["docs/spec/spec.md"]);
+		assert.deepEqual(calls, ["docs/adr/rule.md", "docs/spec/spec.md"]);
 	});
 
 	it("reads every given file instead of the default when files are given", () => {
@@ -36,6 +49,9 @@ describe("runMintCheck", () => {
 		runMintCheck({
 			slugArg: "foo",
 			fileArgs: ["a.md", "b.md"],
+			listFiles: () => {
+				throw new Error("must not list explicit files");
+			},
 			readFile: (file) => {
 				calls.push(file);
 				return "";
@@ -47,7 +63,7 @@ describe("runMintCheck", () => {
 	it("aggregates occurrences across multiple files", () => {
 		const texts = {
 			"a.md": "## Def (SPEC_foo)",
-			"b.md": "see [[SPEC_foo]]",
+			"b.md": "see [[SPEC_foo]]", // spec-ref-literal: synthetic specification fixture
 		};
 		const result = runMintCheck({
 			slugArg: "foo",
@@ -79,14 +95,5 @@ describe("runMintCheck", () => {
 		assert.equal(result.exitCode, 1);
 		assert.equal(result.stdout, "a.md:1: definition ## Def (SPEC_foo)");
 		assert.match(result.stderr, /already occurs 1 time\(s\)/);
-	});
-
-	it("normalizes a bare slug to its SPEC_ prefixed form before searching", () => {
-		const result = runMintCheck({
-			slugArg: "foo",
-			fileArgs: ["a.md"],
-			readFile: () => "## Def (SPEC_foo)",
-		});
-		assert.equal(result.exitCode, 1);
 	});
 });

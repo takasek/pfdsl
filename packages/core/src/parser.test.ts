@@ -40,13 +40,32 @@ describe("parseTokens", () => {
 		expect(stmt.segments[0]?.output?.ids[0]?.value).toBe("B");
 	});
 
-	it("extended chain A >> P -> B >> Q -> C", () => {
-		const { document } = parse("A >> P -> B >> Q -> C");
-		const stmt = document.statements[0] as ChainStatement;
-		expect(stmt.type).toBe("chain");
-		expect(stmt.segments).toHaveLength(2);
-		expect(stmt.segments[1]?.process.value).toBe("Q");
-		expect(stmt.segments[1]?.output?.ids[0]?.value).toBe("C");
+	it("keeps feedback distinct from ordinary inputs along a chain", () => {
+		const { document, diagnostics } = parse("A >> P -> B >>? Q -> C >> R -> D");
+		expect(diagnostics).toEqual([]);
+		expect(document.statements).toMatchObject([
+			{
+				type: "chain",
+				head: { ids: [{ value: "A" }] },
+				segments: [
+					{
+						op: ">>",
+						process: { value: "P" },
+						output: { ids: [{ value: "B" }] },
+					},
+					{
+						op: ">>?",
+						process: { value: "Q" },
+						output: { ids: [{ value: "C" }] },
+					},
+					{
+						op: ">>",
+						process: { value: "R" },
+						output: { ids: [{ value: "D" }] },
+					},
+				],
+			},
+		]);
 	});
 
 	it("input edge A >> P", () => {
@@ -83,26 +102,35 @@ describe("parseTokens", () => {
 		]);
 	});
 
-	it("multiple statements separated by newline", () => {
-		const { document } = parse("A >> P\nB >> Q");
-		expect(document.statements).toHaveLength(2);
-	});
-
-	it("multiple statements separated by semicolon", () => {
-		const { document } = parse("A >> P; B >> Q");
-		expect(document.statements).toHaveLength(2);
-	});
-
-	it("syntax error: produces diagnostic and continues; second statement parses correctly", () => {
-		const { document, diagnostics } = parse(">> garbage\nA >> P");
-		expect(
-			diagnostics.some((d) => d.severity === "error" && d.code === "P001"),
-		).toBe(true);
-		expect(document.statements).toHaveLength(1);
-		const stmt = document.statements[0] as InputEdgeStatement;
-		expect(stmt.type).toBe("input-edge");
-		expect(stmt.artifact.ids[0]?.value).toBe("A");
-		expect(stmt.process.value).toBe("P");
+	it("resumes after an invalid statement at either separator and keeps valid statements in order", () => {
+		const { document, diagnostics } = parse(
+			">> bad\nA >> P; >> junk; Q -> B\nR",
+		);
+		expect(diagnostics).toMatchObject([
+			{
+				severity: "error",
+				code: "P001",
+				range: { start: { line: 1, column: 1 } },
+			},
+			{
+				severity: "error",
+				code: "P001",
+				range: { start: { line: 2, column: 9 } },
+			},
+		]);
+		expect(document.statements).toMatchObject([
+			{
+				type: "input-edge",
+				artifact: { ids: [{ value: "A" }] },
+				process: { value: "P" },
+			},
+			{
+				type: "output-edge",
+				process: { value: "Q" },
+				artifact: { ids: [{ value: "B" }] },
+			},
+			{ type: "node-decl", id: { value: "R" } },
+		]);
 	});
 
 	describe("negative tests — error codes", () => {

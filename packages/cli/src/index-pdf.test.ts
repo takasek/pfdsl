@@ -1,17 +1,14 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockPage = {
-	setViewport: vi.fn().mockResolvedValue(undefined),
-	setContent: vi.fn().mockResolvedValue(undefined),
-	pdf: vi.fn().mockResolvedValue(Buffer.from("%PDF-1.4 fake")),
-	screenshot: vi.fn().mockResolvedValue(Buffer.from("\x89PNG fake")),
+	setViewport: vi.fn(),
+	setContent: vi.fn(),
+	pdf: vi.fn(),
+	screenshot: vi.fn(),
 };
 const mockBrowser = {
-	newPage: vi.fn().mockResolvedValue(mockPage),
-	close: vi.fn().mockResolvedValue(undefined),
+	newPage: vi.fn(),
+	close: vi.fn(),
 };
 
 vi.mock("puppeteer", () => ({
@@ -22,71 +19,73 @@ vi.mock("puppeteer", () => ({
 
 import { run } from "./index.js";
 
-let dir: string;
-const valid = "req >> design -> spec\nspec >> impl -> code\n";
+const valid = { readStdin: () => "req >> design -> spec\n" };
+const pdfBytes = Buffer.from("%PDF-1.4 fake");
+const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
 
-beforeAll(() => {
-	dir = mkdtempSync(join(tmpdir(), "pfdsl-pdf-"));
-	writeFileSync(join(dir, "valid.pfdsl"), valid);
+beforeEach(() => {
+	vi.clearAllMocks();
+	mockPage.setViewport.mockReset().mockResolvedValue(undefined);
+	mockPage.setContent.mockReset().mockResolvedValue(undefined);
+	mockPage.pdf.mockReset().mockResolvedValue(pdfBytes);
+	mockPage.screenshot.mockReset().mockResolvedValue(pngBytes);
+	mockBrowser.newPage.mockReset().mockResolvedValue(mockPage);
+	mockBrowser.close.mockReset().mockResolvedValue(undefined);
 });
 
-afterAll(() => {
-	rmSync(dir, { recursive: true, force: true });
-});
-
-describe("graph with puppeteer", () => {
-	it("format=pdf returns binary output", async () => {
-		const r = await run([
-			"render",
-			join(dir, "valid.pfdsl"),
-			"--format",
-			"pdf",
-		]);
-		expect(r.exitCode).toBe(0);
-		expect(r.binaryOutput).toBeInstanceOf(Buffer);
-		expect(r.binaryOutput!.toString()).toContain("%PDF");
-		expect(r.stdout).toBe("");
+describe("binary diagram exports", () => {
+	it.each([
+		["pdf", "packing", pdfBytes],
+		["png", "printing", pngBytes],
+	] as const)("renders the requested diagram before returning %s bytes", async (format, node, bytes) => {
+		const capture = format === "pdf" ? mockPage.pdf : mockPage.screenshot;
+		let printedPage: string | undefined;
+		capture.mockImplementationOnce(async () => {
+			printedPage = mockPage.setContent.mock.lastCall?.[0];
+			return bytes;
+		});
+		const result = await run(["render", "-", "--format", format], {
+			readStdin: () => `order >> ${node} -> receipt\n`,
+		});
+		expect(result.exitCode).toBe(0);
+		expect(result.binaryOutput).toEqual(bytes);
+		expect(result.stdout).toBe("");
+		expect(printedPage).toContain(`>${node}</text>`);
+		expect(capture).toHaveBeenCalledOnce();
+		expect(
+			format === "pdf" ? mockPage.screenshot : mockPage.pdf,
+		).not.toHaveBeenCalled();
+		if (format === "png")
+			expect(mockPage.screenshot).toHaveBeenCalledWith({ type: "png" });
+		expect(mockBrowser.close).toHaveBeenCalledOnce();
 	});
 
-	it("format=png returns binary output", async () => {
-		const r = await run([
-			"render",
-			join(dir, "valid.pfdsl"),
-			"--format",
-			"png",
-		]);
-		expect(r.exitCode).toBe(0);
-		expect(r.binaryOutput).toBeInstanceOf(Buffer);
-		expect(r.stdout).toBe("");
+	it.each([
+		"pdf",
+		"png",
+	] as const)("closes the browser after a %s render failure", async (format) => {
+		const render = format === "pdf" ? mockPage.pdf : mockPage.screenshot;
+		render.mockRejectedValueOnce(new Error("render exploded"));
+		const r = await run(["render", "-", "--format", format], valid);
+		expect(r.exitCode).toBe(1);
+		expect(r.stderr).toContain("render exploded");
+		expect(r.binaryOutput).toBeUndefined();
+		expect(mockBrowser.close).toHaveBeenCalledOnce();
 	});
 
-	// svgToBinary closes the browser in a finally and swallows a failing close,
-	// so that a render error is not replaced by a teardown error. The mock's
-	// close always succeeded, so that suppression was never exercised (#638).
-	describe("when tearing the browser down also fails", () => {
-		it("reports the render failure, not the close failure", async () => {
-			mockPage.pdf.mockRejectedValueOnce(new Error("render exploded"));
-			mockBrowser.close.mockRejectedValueOnce(new Error("close exploded"));
-			const r = await run([
-				"render",
-				join(dir, "valid.pfdsl"),
-				"--format",
-				"pdf",
-			]);
-			expect(r.exitCode).not.toBe(0);
-			expect(r.stderr).toContain("render exploded");
-			expect(r.stderr).not.toContain("close exploded");
-		});
+	it("preserves the render failure when closing also fails, then recovers on the next call", async () => {
+		mockPage.pdf.mockRejectedValueOnce(new Error("render exploded"));
+		mockBrowser.close.mockRejectedValueOnce(new Error("close exploded"));
+		const argv = ["render", "-", "--format", "pdf"];
+		const failed = await run(argv, valid);
+		expect(failed.exitCode).toBe(1);
+		expect(failed.stderr).toContain("render exploded");
+		expect(failed.stderr).not.toContain("close exploded");
+		expect(mockBrowser.close).toHaveBeenCalledOnce();
 
-		it("still works on the next call, since the failure was not cached", async () => {
-			const r = await run([
-				"render",
-				join(dir, "valid.pfdsl"),
-				"--format",
-				"pdf",
-			]);
-			expect(r.exitCode).toBe(0);
-			expect(r.binaryOutput!.toString()).toContain("%PDF");
-		});
+		const recovered = await run(argv, valid);
+		expect(recovered.exitCode).toBe(0);
+		expect(recovered.binaryOutput).toEqual(pdfBytes);
+		expect(mockBrowser.close).toHaveBeenCalledTimes(2);
 	});
 });

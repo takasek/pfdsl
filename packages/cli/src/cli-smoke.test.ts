@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isDistStale } from "../../../scripts/lib/dist-freshness.mjs";
@@ -16,6 +16,46 @@ const distCli = resolve(__dirname, "../dist/cli.js");
 const distIsCurrent = !isDistStale(distCli);
 
 describe("dist/cli.js smoke", () => {
+	it.skipIf(!distIsCurrent)(
+		"prune reads stdin once and supports report/check modes",
+		() => {
+			const input = execFileSync(process.execPath, [distCli, "fmt", "-"], {
+				input:
+					"---\ntype: roadmap\nartifact:\n  a: {status: done}\n  b: {status: done}\nprocess:\n  p: {}\n---\n\na >> p -> b\n",
+				encoding: "utf8",
+			});
+			for (const flags of [[], ["--json"], ["--check", "--json"]]) {
+				const result = spawnSync(
+					process.execPath,
+					[distCli, "prune", "-", ...flags],
+					{ input, encoding: "utf8" },
+				);
+				expect(result.status, result.stdout + result.stderr).toBe(
+					flags.includes("--check") ? 1 : 0,
+				);
+				if (flags.includes("--json"))
+					expect(JSON.parse(result.stdout).deleted).toEqual(["a", "b", "p"]);
+				else expect(result.stdout).not.toContain("a >> p");
+			}
+		},
+	);
+	it.skipIf(!distIsCurrent)(
+		"prune rejects stdin whose dependencies cannot be validated",
+		() => {
+			for (const input of [
+				"---\ntype: roadmap\nextends: preset.yaml\n---\n",
+				"---\ntype: roadmap\nartifact:\n  a: {status: done}\n  b: {status: done}\nprocess:\n  p: {subflow: child.pfdsl}\n---\na >> p -> b\n",
+			]) {
+				const result = spawnSync(
+					process.execPath,
+					[distCli, "prune", "-", "--json"],
+					{ input, encoding: "utf8" },
+				);
+				expect(result.status).toBe(1);
+				expect(JSON.parse(result.stdout).error).toContain("file path");
+			}
+		},
+	);
 	// A suite that skips every case is green, and reads as one that ran. CI
 	// builds before it tests, so there the bundle must be current and the
 	// skips must not fire; locally they still may (#607).
@@ -81,6 +121,53 @@ describe("dist/cli.js smoke", () => {
 					(d) => d.code === "W002",
 				),
 			).toBe(true);
+		},
+	);
+
+	it.skipIf(!distIsCurrent)(
+		"writes output larger than a pipe buffer completely before exiting",
+		async () => {
+			// A piped stdout is written asynchronously, so exiting right after
+			// write() dropped everything past the first 64 KiB.
+			const src = Array.from(
+				{ length: 200 },
+				(_, i) => `a${i} >> p${i} -> b${i}\n`,
+			).join("");
+			const result = spawnSync(
+				process.execPath,
+				[distCli, "render", "-", "--format", "svg"],
+				{ input: src, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+			);
+			expect(result.status, result.stderr).toBe(0);
+			expect(result.stdout.length).toBeGreaterThan(64 * 1024);
+			expect(result.stdout.trimEnd().endsWith("</svg>")).toBe(true);
+			// A reader that closes early (like `| head`) still ends quietly. Close it
+			// here rather than in a shell pipeline, whose status is the reader's,
+			// so the CLI's own exit status is what gets checked.
+			const child = spawn(process.execPath, [
+				distCli,
+				"render",
+				"-",
+				"--format",
+				"svg",
+			]);
+			let stderr = "";
+			child.stderr.setEncoding("utf8");
+			child.stderr.on("data", (chunk: string) => {
+				stderr += chunk;
+			});
+			let closedEarly = false;
+			child.stdout.once("data", () => {
+				closedEarly = true;
+				child.stdout.destroy();
+			});
+			child.stdin.end(src);
+			const [code, signal] = await new Promise<
+				[number | null, NodeJS.Signals | null]
+			>((done) => child.on("close", (...exit) => done(exit)));
+			expect(closedEarly).toBe(true);
+			expect([code, signal], stderr).toEqual([0, null]);
+			expect(stderr).not.toContain("EPIPE");
 		},
 	);
 });

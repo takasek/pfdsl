@@ -89,6 +89,8 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 			stdin: {
 				contents: `
 				import { createDocumentTab } from "./src/document-tab.ts";
+				import { mountApplication } from "./src/application.ts";
+				import { createTextComparison } from "./src/text-comparison.ts";
 				import * as monaco from "monaco-editor/editor/editor.api.js";
 				import { EditorExtensionsRegistry } from "monaco-editor/editor/browser/editorExtensions.js";
 				import { MenuId } from "monaco-editor/platform/actions/common/actions.js";
@@ -100,13 +102,15 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 				import { IOpenerService } from "monaco-editor/platform/opener/common/opener.js";
 				import { ICodeEditorService } from "monaco-editor/editor/browser/services/codeEditorService.js";
 				import { renderMarkdown } from "monaco-editor/base/browser/markdownRenderer.js";
+				import { IMarkdownRendererService } from "monaco-editor/platform/markdown/browser/markdownRenderer.js";
 				errorHandler.unexpectedErrorHandler = error => { throw error; };
 				const languageFeatures = StandaloneServices.get(ILanguageFeaturesService);
 				const applyEdit = edit => StandaloneServices.get(IBulkEditService).apply(edit);
 				const execute = (id, ...args) => StandaloneServices.get(ICommandService).executeCommand(id, ...args);
 				const openLink = url => StandaloneServices.get(IOpenerService).open(url);
 				const focusedEditor = () => StandaloneServices.get(ICodeEditorService).getFocusedCodeEditor();
-				export { createDocumentTab, monaco, EditorExtensionsRegistry, MenuId, languageFeatures, applyEdit, execute, openLink, renderMarkdown, focusedEditor };
+				const renderEditorMarkdown = (...args) => StandaloneServices.get(IMarkdownRendererService).render(...args);
+				export { createDocumentTab, mountApplication, createTextComparison, monaco, EditorExtensionsRegistry, MenuId, languageFeatures, applyEdit, execute, openLink, renderMarkdown, renderEditorMarkdown, focusedEditor };
 			`,
 				resolveDir: packageRoot,
 			},
@@ -119,6 +123,86 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 			logLevel: "silent",
 		});
 		const host = await import(pathToFileURL(output).href);
+		await t.test(
+			"simultaneous applications keep real Monaco models distinct despite equal document keys",
+			async () => {
+				const modelsBefore = new Set(host.monaco.editor.getModels());
+				const mounts = [];
+				const mount = () => {
+					const frame = document.createElement("iframe");
+					document.body.append(frame);
+					const child = frame.contentWindow;
+					child.HTMLCanvasElement.prototype.getContext =
+						dom.window.HTMLCanvasElement.prototype.getContext;
+					child.matchMedia = dom.window.matchMedia;
+					child.CSS = dom.window.CSS;
+					child.ResizeObserver = globalThis.ResizeObserver;
+					child.document.open();
+					child.document.write(
+						readFileSync(join(packageRoot, "index.html"), "utf8"),
+					);
+					child.document.close();
+					const mounted = { frame, documents: [], app: null };
+					mounts.push(mounted);
+					mounted.app = host.mountApplication({
+						document: child.document,
+						createTextComparison: host.createTextComparison,
+						createDocumentTab(options) {
+							const tab = host.createDocumentTab(options);
+							const editor = host.monaco.editor.getEditors().at(-1);
+							mounted.documents.push({
+								key: options.key,
+								tab,
+								editor,
+								model: editor.getModel(),
+							});
+							return tab;
+						},
+					});
+					return mounted;
+				};
+				try {
+					const first = mount(),
+						second = mount();
+					await first.app.command("new");
+					await second.app.command("new");
+					assert.equal(first.documents.length, 1);
+					assert.equal(
+						second.documents.length,
+						1,
+						`the second application opens its first document: ${second.frame.contentDocument.querySelector("#status").textContent}`,
+					);
+					const red = first.documents[0],
+						blue = second.documents[0];
+					assert.equal(
+						red.key,
+						blue.key,
+						"workspace keys remain local to each application",
+					);
+					assert.notEqual(red.model.uri.toString(), blue.model.uri.toString());
+					red.tab.setSource("first >> step -> result\n");
+					blue.tab.setSource("second >> step -> result\n");
+					await red.model.undo();
+					assert.equal(red.tab.getSource(), "");
+					assert.equal(blue.tab.getSource(), "second >> step -> result\n");
+					first.app.dispose();
+					await first.app.idle();
+					assert.equal(red.model.isDisposed(), true);
+					assert.equal(host.monaco.editor.getModel(red.model.uri), null);
+					assert.equal(host.monaco.editor.getModel(blue.model.uri), blue.model);
+					blue.tab.setSource("still >> editable -> result\n");
+					assert.equal(blue.tab.getSource(), "still >> editable -> result\n");
+				} finally {
+					for (const mounted of mounts) {
+						mounted.app?.dispose();
+						await mounted.app?.idle();
+						mounted.frame.remove();
+					}
+					await new Promise(setImmediate);
+				}
+				assert.deepEqual(new Set(host.monaco.editor.getModels()), modelsBefore);
+			},
+		);
 
 		async function withEditors(source, check) {
 			const tabs = [];
@@ -146,10 +230,273 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 			}
 		}
 		await t.test(
-			"Go to Line is available through the production entry",
+			"Monaco keeps one context-menu Go to Definition and a Quick Access action",
+			async () => {
+				await withEditors(
+					"---\nartifact:\n  a: { label: A }\n---\na >> p -> b\n",
+					async (create) => {
+						const editor = create();
+						const quickAccess = editor.getAction("pfdsl.goToDefinition");
+						assert.ok(quickAccess, "Go to Definition remains in Quick Access");
+						assert.equal(quickAccess.label, "Go to Definition");
+						editor.setPosition({ lineNumber: 5, column: 1 });
+						const menuActions = editor
+							.getContribution("editor.contrib.contextmenu")
+							._getMenuActions(editor.getModel(), host.MenuId.EditorContext);
+						const entries = menuActions
+							.filter((action) => /Go to .*definition/i.test(action.label))
+							.map((action) => action.label);
+						assert.deepEqual(entries, ["Go to Definition"]);
+					},
+				);
+			},
+		);
+		await t.test(
+			"every editor command routed from the native menu exists, without a duplicate definition jump",
 			async () => {
 				await withEditors("# navigation\na >> p -> b\n", async (create) => {
-					assert.ok(create().getAction("editor.action.gotoLine"));
+					const editor = create();
+					for (const id of [
+						"editor.action.gotoLine",
+						"pfdsl.nextNodeOccurrence",
+						"pfdsl.previousNodeOccurrence",
+						"pfdsl.findAll",
+						"editor.action.marker.next",
+						"editor.action.marker.prev",
+						"pfdsl.export.dot",
+						"pfdsl.export.svg",
+						"pfdsl.export.pdf",
+						"pfdsl.export.png",
+						"pfdsl.export.tsv",
+						"pfdsl.export.all",
+						"pfdsl.compareFile",
+						"pfdsl.compareGit",
+						"pfdsl.clearDiff",
+					])
+						assert.ok(editor.getAction(id), id);
+					assert.ok(editor.getAction("pfdsl.goToDefinition"));
+					assert.equal(editor.getAction("pfdsl.jumpToDefinition"), null);
+				});
+			},
+		);
+		await t.test(
+			"Go to Line keybindings include all expected platform shortcuts",
+			async () => {
+				await withEditors("# navigation\na >> p -> b\n", async (create) => {
+					const editor = create();
+					const labels = editor._standaloneKeybindingService
+						._getResolver()
+						.getKeybindings()
+						.filter((binding) => binding.command === "editor.action.gotoLine")
+						.map((binding) => binding.resolvedKeybinding.getLabel())
+						.filter(Boolean);
+					assert.ok(labels.length, "Go to Line has resolved keybindings");
+					if (process.platform === "darwin") {
+						assert.ok(
+							!labels.some((label) => /^(Ctrl|⌃)\+?G$/.test(label)),
+							`Control+G is absent: ${labels.join(", ")}`,
+						);
+						assert.ok(
+							labels.includes("⌘L"),
+							`Command+L is present: ${labels.join(", ")}`,
+						);
+					} else {
+						assert.ok(
+							labels.some((label) => /Ctrl\+G/.test(label)),
+							`Ctrl+G is present: ${labels.join(", ")}`,
+						);
+						assert.ok(
+							labels.some((label) => /Ctrl\+L/.test(label)),
+							`Ctrl+L is present: ${labels.join(", ")}`,
+						);
+					}
+				});
+			},
+		);
+		await t.test(
+			"first-problem reaches a positioned error below an earlier warning and shows its widget",
+			async () => {
+				const source =
+					"---\nartifact:\n  b: { label: B }\n---\na >> p -> b\n@\n";
+				await withEditors(source, async (create, tabs) => {
+					const editor = create();
+					const tab = tabs[0];
+					tab.activate();
+					const markers = () =>
+						host.monaco.editor.getModelMarkers({
+							resource: editor.getModel().uri,
+						});
+					for (
+						let i = 0;
+						i < 200 && !markers().some((m) => m.code === "L002");
+						i++
+					)
+						await new Promise((resolve) => setTimeout(resolve, 5));
+					const warning = markers().find((m) => m.code === "W002");
+					const error = markers().find((m) => m.code === "L002");
+					assert.ok(warning, "W002 reaches Monaco");
+					assert.ok(error, "positioned L002 reaches Monaco");
+					assert.ok(warning.startLineNumber < error.startLineNumber);
+					editor.setPosition({ lineNumber: 5, column: 12 });
+					tab.command("first-problem");
+					for (
+						let i = 0;
+						i < 100 && !editor.getDomNode().querySelector(".marker-widget");
+						i++
+					)
+						await new Promise((resolve) => setTimeout(resolve, 5));
+					assert.deepEqual(
+						[editor.getPosition().lineNumber, editor.getPosition().column],
+						[error.startLineNumber, error.startColumn],
+					);
+					assert.ok(
+						editor.getDomNode().querySelector(".marker-widget"),
+						"marker navigation widget is shown",
+					);
+				});
+			},
+		);
+		await t.test(
+			"first-problem leaves the caret alone when the active model has no markers",
+			async () => {
+				await withEditors(
+					"# clean document\n# leave the caret here\n# still no problems\n",
+					async (create, tabs) => {
+						const editor = create();
+						const tab = tabs[0];
+						tab.activate();
+						for (let i = 0; i < 100 && !tab.areDiagnosticsCurrent(); i++)
+							await new Promise((resolve) => setTimeout(resolve, 5));
+						assert.equal(tab.areDiagnosticsCurrent(), true);
+						assert.deepEqual(
+							host.monaco.editor.getModelMarkers({
+								resource: editor.getModel().uri,
+							}),
+							[],
+						);
+						editor.setPosition({ lineNumber: 3, column: 8 });
+						const before = editor.getPosition();
+						tabs[0].command("first-problem");
+						assert.deepEqual(editor.getPosition(), before);
+					},
+				);
+			},
+		);
+		await t.test(
+			"first-problem does not navigate old markers while diagnostics refresh",
+			async () => {
+				const source = "---\nextends: parent.yaml\n---\na >> p -> b\n@\n";
+				await withEditors(source, async (create, tabs) => {
+					let holdRead = false;
+					let readHeld = false;
+					const reading = Promise.withResolvers();
+					const release = Promise.withResolvers();
+					const editor = create({
+						path: "/work/entry.pfdsl",
+						read: async () => {
+							if (holdRead) {
+								holdRead = false;
+								readHeld = true;
+								reading.resolve();
+								await release.promise;
+							}
+							return null;
+						},
+					});
+					const tab = tabs[0];
+					const markers = () =>
+						host.monaco.editor.getModelMarkers({
+							resource: editor.getModel().uri,
+						});
+					const waitFor = async (predicate) => {
+						for (let i = 0; i < 200; i++) {
+							if (predicate()) return;
+							await new Promise((resolve) => setTimeout(resolve, 5));
+						}
+						assert.fail("Diagnostics did not reach the editor");
+					};
+					try {
+						tab.activate();
+						await waitFor(() =>
+							markers().some((marker) => marker.code === "L002"),
+						);
+						assert.equal(tab.areDiagnosticsCurrent(), true);
+						holdRead = true;
+						tab.setSource(source.replace("@\n", "# fixed\n"));
+						await Promise.race([reading.promise, waitFor(() => readHeld)]);
+						assert.equal(tab.areDiagnosticsCurrent(), false);
+						// The editor keeps showing the last result while it refreshes.
+						assert.equal(
+							markers().some((marker) => marker.code === "L002"),
+							true,
+						);
+						host.monaco.editor.setModelMarkers(
+							editor.getModel(),
+							"test-stale",
+							[
+								{
+									severity: host.monaco.MarkerSeverity.Error,
+									message: "stale problem",
+									startLineNumber: 5,
+									startColumn: 1,
+									endLineNumber: 5,
+									endColumn: 2,
+								},
+							],
+						);
+						editor.setPosition({ lineNumber: 3, column: 1 });
+						const before = editor.getPosition();
+						tab.command("first-problem");
+						await new Promise((resolve) => setTimeout(resolve, 20));
+						assert.deepEqual(editor.getPosition(), before);
+						release.resolve();
+						await waitFor(() => tab.areDiagnosticsCurrent());
+					} finally {
+						release.resolve();
+					}
+				});
+			},
+		);
+		await t.test(
+			"Next and Previous Problem use current-editor marker actions and F8 bindings",
+			async () => {
+				await withEditors("one\ntwo\nthree\nfour\nfive\n", async (create) => {
+					const editor = create();
+					const resolved = editor._standaloneKeybindingService
+						._getResolver()
+						.getKeybindings();
+					const commandsFor = (labels) =>
+						resolved
+							.filter((binding) =>
+								labels.includes(binding.resolvedKeybinding.getLabel()),
+							)
+							.map((binding) => binding.command);
+					assert.ok(editor.getAction("editor.action.marker.next"));
+					assert.ok(editor.getAction("editor.action.marker.prev"));
+					assert.deepEqual(commandsFor(["F8"]), ["editor.action.marker.next"]);
+					assert.deepEqual(commandsFor(["⇧F8", "Shift+F8"]), [
+						"editor.action.marker.prev",
+					]);
+				});
+			},
+		);
+		await t.test(
+			"diagnostic totals and count remain available while the document refreshes",
+			async () => {
+				const source =
+					"---\nartifact:\n  b: { label: B }\n---\na >> p -> b\n@\n";
+				await withEditors(source, async (create, tabs) => {
+					const editor = create();
+					const tab = tabs[0];
+					tab.activate();
+					for (let i = 0; i < 200 && tab.getProblemCount() === 0; i++)
+						await new Promise((resolve) => setTimeout(resolve, 5));
+					const count = tab.getProblemCount();
+					const summary = tab.getDiagnosticsSummary();
+					assert.ok(count > 0);
+					editor.setValue(`${source}# edit\n`);
+					assert.equal(tab.getProblemCount(), count);
+					assert.equal(tab.getDiagnosticsSummary(), summary);
 				});
 			},
 		);
@@ -233,7 +580,11 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 					assert.equal(tab.canDiagram(), true);
 					parent = "statusStyles: {done: {fillcolor: magenta}}\n";
 					tab.activate();
-					await waitFor(() => !markers().some((m) => m.code === "V027"));
+					await waitFor(
+						() =>
+							tab.areDiagnosticsCurrent() &&
+							!markers().some((m) => m.code === "V027"),
+					);
 					assert.equal(panel.hidden, true);
 					assert.equal(panel.textContent, "");
 					assert.equal(editor.getValue(), source);
@@ -463,7 +814,14 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 					).filter(Boolean);
 					assert.equal(hints.flatMap((h) => h.hints).length, 1);
 					editor.setPosition(position);
-					await editor.getAction("pfdsl.jumpToDefinition").run();
+					// The native menu routes Go to Definition through editor.trigger.
+					editor.trigger("test", "editor.action.revealDefinition", null);
+					for (
+						let i = 0;
+						i < 100 && editor.getSelection().startLineNumber !== 3;
+						i++
+					)
+						await new Promise((resolve) => setTimeout(resolve, 5));
 					assert.equal(editor.getSelection().startLineNumber, 3);
 					await editor.getAction("pfdsl.nextNodeOccurrence").run();
 					assert.equal(editor.getSelection().startLineNumber, 7);
@@ -575,6 +933,284 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 			},
 		);
 		await t.test(
+			"near ID code actions come first and replace only the occurrence under the caret",
+			async () => {
+				const id = "venue_contractX";
+				const source = [
+					"---",
+					"artifact:",
+					"  venue_contract: {label: Venue}",
+					"---",
+					"venue_contractX >> build -> venue_contractX",
+					"",
+				].join("\n");
+				await withEditors(source, async (create) => {
+					const editor = create();
+					const model = editor.getModel();
+					const position = model.getPositionAt(source.indexOf(id));
+					const token = {
+						isCancellationRequested: false,
+						onCancellationRequested() {
+							return { dispose() {} };
+						},
+					};
+					const actions = (
+						await Promise.all(
+							host.languageFeatures.codeActionProvider
+								.ordered(model)
+								.map((provider) =>
+									provider.provideCodeActions(
+										model,
+										new host.monaco.Range(
+											position.lineNumber,
+											position.column,
+											position.lineNumber,
+											position.column,
+										),
+										{ trigger: 1 },
+										token,
+									),
+								),
+						)
+					)
+						.filter(Boolean)
+						.flatMap((result) => result.actions)
+						.filter(({ title }) => title.includes("venue_contract"));
+					assert.deepEqual(
+						actions.map(({ title }) => title),
+						[
+							'Replace with "venue_contract"',
+							'Insert artifact definition for "venue_contractX"',
+						],
+					);
+					const replacement = actions[0];
+					const edit = replacement.edit.edits[0];
+					assert.equal(replacement.kind, "quickfix");
+					assert.equal(replacement.isPreferred, undefined);
+					assert.equal(replacement.diagnostics, undefined);
+					assert.equal(model.getValueInRange(edit.textEdit.range), id);
+					assert.equal(edit.textEdit.text, "venue_contract");
+					assert.equal(edit.versionId, model.getVersionId());
+					assert.equal(replacement.command, undefined);
+					await host.applyEdit(replacement.edit);
+					assert.ok(
+						model
+							.getValue()
+							.endsWith("venue_contract >> build -> venue_contractX\n"),
+					);
+				});
+			},
+		);
+		await t.test(
+			"near ID code actions keep only insertion when there is no candidate",
+			async () => {
+				const id = "missing_id";
+				const source =
+					"---\nartifact: {unrelated: {label: Other}}\n---\ninput >> build -> missing_id\n";
+				await withEditors(source, async (create) => {
+					const editor = create();
+					const model = editor.getModel();
+					const position = model.getPositionAt(source.indexOf(id));
+					const token = {
+						isCancellationRequested: false,
+						onCancellationRequested() {
+							return { dispose() {} };
+						},
+					};
+					const actions = (
+						await Promise.all(
+							host.languageFeatures.codeActionProvider
+								.ordered(model)
+								.map((provider) =>
+									provider.provideCodeActions(
+										model,
+										new host.monaco.Range(
+											position.lineNumber,
+											position.column,
+											position.lineNumber,
+											position.column,
+										),
+										{ trigger: 1 },
+										token,
+									),
+								),
+						)
+					)
+						.filter(Boolean)
+						.flatMap((result) => result.actions)
+						.filter(({ title }) => title.includes(id));
+					assert.deepEqual(
+						actions.map(({ title }) => title),
+						['Insert artifact definition for "missing_id"'],
+					);
+				});
+			},
+		);
+		await t.test("near ID code actions preserve quoted IDs", async () => {
+			const id = "venue contractX";
+			const source = [
+				"---",
+				"artifact:",
+				'  "venue contract": {label: Venue}',
+				"---",
+				'"venue contractX" >> build -> "venue contractX"',
+				"",
+			].join("\n");
+			await withEditors(source, async (create) => {
+				const editor = create();
+				const model = editor.getModel();
+				const position = model.getPositionAt(source.indexOf(id));
+				const token = {
+					isCancellationRequested: false,
+					onCancellationRequested() {
+						return { dispose() {} };
+					},
+				};
+				const actions = (
+					await Promise.all(
+						host.languageFeatures.codeActionProvider
+							.ordered(model)
+							.map((provider) =>
+								provider.provideCodeActions(
+									model,
+									new host.monaco.Range(
+										position.lineNumber,
+										position.column,
+										position.lineNumber,
+										position.column,
+									),
+									{ trigger: 1 },
+									token,
+								),
+							),
+					)
+				)
+					.filter(Boolean)
+					.flatMap((result) => result.actions)
+					.filter(({ title }) => title.includes("venue contract"));
+				const replacement = actions[0];
+				const edit = replacement.edit.edits[0];
+				assert.equal(replacement.title, 'Replace with "venue contract"');
+				assert.equal(
+					model.getValueInRange(edit.textEdit.range),
+					'"venue contractX"',
+				);
+				assert.equal(edit.textEdit.text, '"venue contract"');
+				await host.applyEdit(replacement.edit);
+				assert.ok(
+					model
+						.getValue()
+						.includes('"venue contract" >> build -> "venue contractX"'),
+				);
+			});
+		});
+		await t.test(
+			"near ID code actions quote a trailing hyphen before an adjacent arrow",
+			async () => {
+				const id = "venueX";
+				const source = [
+					"---",
+					"artifact:",
+					"  venue-: {label: Venue}",
+					"---",
+					"venueX>>build -> venueX",
+					"",
+				].join("\n");
+				await withEditors(source, async (create) => {
+					const editor = create();
+					const model = editor.getModel();
+					const position = model.getPositionAt(source.indexOf(id));
+					const token = {
+						isCancellationRequested: false,
+						onCancellationRequested() {
+							return { dispose() {} };
+						},
+					};
+					const actions = (
+						await Promise.all(
+							host.languageFeatures.codeActionProvider
+								.ordered(model)
+								.map((provider) =>
+									provider.provideCodeActions(
+										model,
+										new host.monaco.Range(
+											position.lineNumber,
+											position.column,
+											position.lineNumber,
+											position.column,
+										),
+										{ trigger: 1 },
+										token,
+									),
+								),
+						)
+					)
+						.filter(Boolean)
+						.flatMap((result) => result.actions);
+					const replacement = actions.find(
+						({ title }) => title === 'Replace with "venue-"',
+					);
+					assert.ok(replacement);
+					const edit = replacement.edit.edits[0];
+					assert.equal(edit.textEdit.text, '"venue-"');
+					await host.applyEdit(replacement.edit);
+					assert.ok(model.getValue().includes('"venue-">>build -> venueX'));
+				});
+			},
+		);
+		await t.test(
+			"near ID code actions remain available when aliased frontmatter cannot be extended",
+			async () => {
+				const id = "venue_contractX";
+				const source = [
+					"---",
+					"definitions: &definitions",
+					"  venue_contract: {label: Venue}",
+					"artifact: *definitions",
+					"---",
+					"venue_contractX >> build -> venue_contractX",
+					"",
+				].join("\n");
+				await withEditors(source, async (create) => {
+					const editor = create();
+					const model = editor.getModel();
+					const position = model.getPositionAt(source.indexOf(id));
+					const token = {
+						isCancellationRequested: false,
+						onCancellationRequested() {
+							return { dispose() {} };
+						},
+					};
+					const actions = (
+						await Promise.all(
+							host.languageFeatures.codeActionProvider
+								.ordered(model)
+								.map((provider) =>
+									provider.provideCodeActions(
+										model,
+										new host.monaco.Range(
+											position.lineNumber,
+											position.column,
+											position.lineNumber,
+											position.column,
+										),
+										{ trigger: 1 },
+										token,
+									),
+								),
+						)
+					)
+						.filter(Boolean)
+						.flatMap((result) => result.actions)
+						.filter(({ title }) => title.includes("venue_contract"));
+					assert.deepEqual(
+						actions.map(({ title }) => title),
+						['Replace with "venue_contract"'],
+					);
+				});
+			},
+		);
+		await t.test(
 			"metadata sort accepts ordered keys and cancellation keeps editor state",
 			async () => {
 				const source =
@@ -609,6 +1245,93 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 			},
 		);
 		await t.test(
+			"hover table headings have explicit roles before the rendered content is attached",
+			async () => {
+				const source =
+					'---\ngroup:\n  delivery: { label: Delivery }\nartifact:\n  package_manifest:\n    label: "package manifest"\n    criteria: "Checksums match the packaged files"\n    group: delivery\nprocess:\n  package_release: { label: Package release }\n  publish_release: { label: Publish release }\n---\nsource >> package_release -> package_manifest\npackage_manifest >> publish_release -> announcement\n';
+				await withEditors(source, async (create) => {
+					const editor = create();
+					const model = editor.getModel();
+					const hovers = await Promise.all(
+						host.languageFeatures.hoverProvider
+							.ordered(model)
+							.map((provider) =>
+								provider.provideHover(
+									model,
+									{ lineNumber: 14, column: 1 },
+									{ isCancellationRequested: false },
+								),
+							),
+					);
+					const contents = hovers
+						.filter(Boolean)
+						.flatMap((hover) => hover.contents);
+					let headings = 0;
+					const text = [];
+					for (const content of contents) {
+						const rendered = host.renderEditorMarkdown(content);
+						try {
+							assert.equal(rendered.element.isConnected, false);
+							text.push(rendered.element.textContent);
+							for (const cell of rendered.element.querySelectorAll(
+								"thead > tr > th",
+							)) {
+								headings++;
+								assert.equal(cell.getAttribute("role"), "columnheader");
+							}
+						} finally {
+							rendered.dispose();
+						}
+					}
+					assert.equal(
+						headings,
+						2,
+						"the metadata table retains both column headings",
+					);
+					for (const expected of [
+						"Checksums match",
+						"delivery (Delivery)",
+						"Go to definition",
+						"Find all",
+					])
+						assert.ok(text.join(" ").includes(expected), expected);
+				});
+			},
+		);
+		await t.test(
+			"Markdown table roles preserve cells and leave body headers unclassified",
+			() => {
+				const rendered = host.renderEditorMarkdown({
+					value:
+						"| Name | Value |\n| --- | --- |\n| *owner* | [Docs](https://example.com) |\n\n<table><tbody><tr><th>Row</th><td>Value</td></tr></tbody></table>",
+					supportHtml: true,
+					isTrusted: false,
+				});
+				try {
+					assert.deepEqual(
+						[...rendered.element.querySelectorAll("thead th")].map((cell) =>
+							cell.getAttribute("role"),
+						),
+						["columnheader", "columnheader"],
+					);
+					assert.equal(
+						rendered.element.querySelector("tbody th").getAttribute("role"),
+						null,
+					);
+					assert.equal(
+						rendered.element.querySelector("em").textContent,
+						"owner",
+					);
+					assert.equal(
+						rendered.element.querySelector("a").getAttribute("data-href"),
+						"https://example.com",
+					);
+				} finally {
+					rendered.dispose();
+				}
+			},
+		);
+		await t.test(
 			"authored hover Markdown cannot acquire executable command trust",
 			async () => {
 				const source =
@@ -631,6 +1354,18 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 					assert.ok(
 						contents.some((c) => c.value.includes("Open documentation")),
 					);
+					for (const content of contents.filter((c) => !c.isTrusted)) {
+						const rendered = host.renderEditorMarkdown(content);
+						try {
+							assert.equal(
+								rendered.element.querySelectorAll('a[data-href^="command:"]')
+									.length,
+								0,
+							);
+						} finally {
+							rendered.dispose();
+						}
+					}
 					for (const content of contents.filter((c) => c.isTrusted)) {
 						assert.ok(!content.value.includes("<command:"));
 						assert.match(content.value, /\[Open location\]/);
@@ -786,7 +1521,7 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 				await withEditors(source, async (create) => {
 					const editor = create({ referenceServices: {} });
 					for (const [column, expected] of [
-						[1, ["location", "draft).md"]],
+						[1, ["artifact", "a", "location", "draft).md"]],
 						[6, ['printf ")"']],
 					]) {
 						const hovers = await Promise.all(
@@ -805,7 +1540,7 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 							.flatMap((h) => h.contents)
 							.filter((c) => c.isTrusted);
 						const rendered = trusted.map((content) =>
-							host.renderMarkdown(content),
+							host.renderEditorMarkdown(content),
 						);
 						try {
 							const links = rendered.flatMap((item) => [
@@ -830,6 +1565,125 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 						}
 					}
 				});
+			},
+		);
+		await t.test(
+			"invalid reference declarations cannot become local source links",
+			async () => {
+				await withEditors(
+					"---\nbaseRef: {revision: main}\nartifact: {a: {location: plan.md}}\n---\na >> p -> b\n",
+					async (create) => {
+						const opened = [],
+							statuses = [];
+						const editor = create({
+							reportStatus: (value) => statuses.push(value),
+							referenceServices: {
+								context: async () => "/work/model.pfdsl",
+								inspect: async () => "file",
+								open: async (target) => opened.push(target),
+							},
+						});
+						const model = editor.getModel();
+						const links = (
+							await Promise.all(
+								host.languageFeatures.linkProvider
+									.ordered(model)
+									.map((provider) =>
+										provider.provideLinks(model, {
+											isCancellationRequested: false,
+										}),
+									),
+							)
+						)
+							.filter(Boolean)
+							.flatMap((result) => result.links);
+						assert.equal(links.length, 1);
+						await host.openLink(links[0].url);
+						assert.deepEqual(opened, []);
+						assert.match(statuses.at(-1), /front matter errors/);
+					},
+				);
+			},
+		);
+		await t.test(
+			"explicit artifact references never open local files through source, hover, or preview actions",
+			async () => {
+				for (const declaration of [
+					"baseRef: {source: repo, revision: main}\nartifact: {a: {location: plan.md}, url: {location: https://example.com/plan}}",
+					"artifact: {a: {location: plan.md, ref: {source: repo, revision: develop}}, url: {location: https://example.com/plan}}",
+				]) {
+					const source = `---\n${declaration}\nprocess: {p: {location: plan.md, command: build}}\n---\na >> p -> b\n`;
+					await withEditors(source, async (create, tabs) => {
+						const opened = [],
+							inspected = [],
+							statuses = [];
+						const editor = create({
+							path: "/work/model.pfdsl",
+							reportStatus: (value) => statuses.push(value),
+							referenceServices: {
+								context: async () => "/work/model.pfdsl",
+								inspect: async (path) => {
+									inspected.push(path);
+									return "file";
+								},
+								open: async (target) => opened.push(target),
+							},
+						});
+						const model = editor.getModel();
+						const links = (
+							await Promise.all(
+								host.languageFeatures.linkProvider
+									.ordered(model)
+									.map((provider) =>
+										provider.provideLinks(model, {
+											isCancellationRequested: false,
+										}),
+									),
+							)
+						)
+							.filter(Boolean)
+							.flatMap((result) => result.links);
+						assert.equal(links.length, 3);
+						await host.openLink(links[0].url);
+						assert.deepEqual(opened, []);
+						assert.deepEqual(inspected, []);
+						assert.match(statuses.at(-1), /resolution context/);
+						await editor
+							.getAction("pfdsl.openReference")
+							.run(
+								model.getVersionId(),
+								"artifact",
+								"a",
+								"location",
+								"plan.md",
+							);
+						assert.deepEqual(opened, []);
+						assert.match(statuses.at(-1), /resolution context/);
+						await host.openLink(links[1].url);
+						await host.openLink(links[2].url);
+						assert.deepEqual(opened, [
+							{ kind: "url", value: "https://example.com/plan" },
+							{ kind: "path", value: "/work/plan.md" },
+						]);
+						const tab = tabs[0];
+						tab.activate();
+						let node;
+						for (let attempt = 0; attempt < 200 && !node; attempt++) {
+							node = tab.container.querySelector('#inner [data-node-id="a"]');
+							if (!node) await new Promise((resolve) => setTimeout(resolve, 5));
+						}
+						assert.ok(node);
+						node.dispatchEvent(
+							new dom.window.MouseEvent("click", {
+								bubbles: true,
+								metaKey: true,
+							}),
+						);
+						await new Promise((resolve) => setTimeout(resolve, 10));
+						assert.equal(opened.length, 2);
+						assert.match(statuses.at(-1), /resolution context/);
+					});
+				}
 			},
 		);
 		await t.test(
@@ -1298,22 +2152,6 @@ test("the production document-tab entry loads real Monaco menu contributions", a
 				});
 			},
 		);
-		await t.test("Shift+F10 has a controller and command", () => {
-			const contributions =
-				host.EditorExtensionsRegistry.getEditorContributions().map((c) => c.id);
-			const actions = host.EditorExtensionsRegistry.getEditorActions().map(
-				(a) => a.id,
-			);
-			assert.ok(contributions.includes("editor.contrib.contextmenu"));
-			assert.ok(actions.includes("editor.action.showContextMenu"));
-		});
-		await t.test("F1 has the standalone command-palette action", () => {
-			assert.ok(
-				host.EditorExtensionsRegistry.getEditorActions().some(
-					(a) => a.id === "editor.action.quickCommand",
-				),
-			);
-		});
 		await t.test(
 			"the real editor exposes selection actions through its rendered context menu",
 			async () => {

@@ -537,3 +537,58 @@ it("does not normalize nulls in extension values sharing a section alias", () =>
 	expect(result.frontmatter?.artifact).toEqual({ a: {} });
 	expect(result.frontmatter?.custom).toEqual({ a: null });
 });
+
+describe("FM002 source range", () => {
+	function fm002(source: string) {
+		const d = loadFrontmatter(source).diagnostics.filter(
+			(x) => x.code === "FM002",
+		);
+		expect(d).toHaveLength(1);
+		return d[0] as NonNullable<(typeof d)[number]>;
+	}
+
+	for (const [name, nl] of [
+		["LF", "\n"],
+		["CRLF", "\r\n"],
+	] as const) {
+		it(`points at the offending token on ${name}`, () => {
+			const early = ["---", "label: draft: complete", "---", ""].join(nl);
+			const e = fm002(early);
+			const eStart = e.range.start.offset;
+			expect(early.slice(eStart, eStart + 5)).toBe("draft");
+			expect(e.range.start.line).toBe(2);
+			expect(e.range.start.column).toBe(8);
+
+			const late = [
+				"---",
+				"artifact:",
+				"  a:",
+				"    label: A",
+				"    description: x: y",
+				"---",
+				"",
+			].join(nl);
+			const l = fm002(late);
+			const lStart = l.range.start.offset;
+			expect(late.slice(lStart, lStart + 1)).toBe("x");
+			expect(l.range.start.line).toBe(5);
+			expect(l.range.start.column).toBe(18);
+		});
+	}
+
+	it("clears FM002 once the value is quoted", () => {
+		const source = '---\nlabel: "draft: complete"\n---\n';
+		expect(
+			loadFrontmatter(source).diagnostics.filter((d) => d.code === "FM002"),
+		).toEqual([]);
+	});
+
+	it("clamps the range to the end of the YAML text", () => {
+		const source = "---\nlabel: [a, b\n---\nbody\n";
+		const d = fm002(source);
+		const yamlEnd = source.indexOf("\n---\n");
+		expect(d.range.start.offset).toBeLessThanOrEqual(yamlEnd);
+		expect(d.range.end.offset).toBeLessThanOrEqual(yamlEnd);
+		expect(d.range.start.line).toBe(2);
+	});
+});

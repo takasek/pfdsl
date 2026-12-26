@@ -1,11 +1,10 @@
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isUrlLike, type NodeKind, resolveLocationFsPath } from "@pfdsl/core";
 import {
-	type Frontmatter,
-	isUrlLike,
-	type NodeKind,
-	resolveLocationFsPath,
-} from "@pfdsl/core";
-import { buildHoverLines as buildSharedHoverLines } from "@pfdsl/editor";
+	buildHoverLines as buildSharedHoverLines,
+	type DocumentModel,
+	resolveDocumentReference,
+} from "@pfdsl/editor";
 
 export const RUN_COMMAND = "pfdsl._runProcessCommand";
 const GOTO_COMMAND = "pfdsl._gotoNodeDefinition";
@@ -33,9 +32,10 @@ function locationLink(docUri: string, loc: string, basePath?: string): string {
 export function buildHoverLines(
 	id: string,
 	kind: NodeKind,
-	frontmatter: Frontmatter | null,
+	model: Pick<DocumentModel, "frontmatter" | "diagnostics">,
 	docUri?: string,
 ): string[] {
+	const { frontmatter } = model;
 	return buildSharedHoverLines(
 		id,
 		kind,
@@ -44,7 +44,20 @@ export function buildHoverLines(
 			? {
 					node: (nodeId, icon) =>
 						`[${icon} ${nodeId}](command:${GOTO_COMMAND}?${encodeURIComponent(JSON.stringify([docUri, nodeId]))})`,
-					location: (loc) => locationLink(docUri, loc, frontmatter?.basePath),
+					location: (loc) => {
+						if (kind !== "group") {
+							try {
+								resolveDocumentReference(
+									docUri.startsWith("file:") ? fileURLToPath(docUri) : null,
+									{ kind, id, field: "location", value: loc },
+									model,
+								);
+							} catch {
+								return loc.replace(/[\\[\]]/g, "\\$&");
+							}
+						}
+						return locationLink(docUri, loc, frontmatter?.basePath);
+					},
 					command: (command) =>
 						`${command}  [▶ run](command:${RUN_COMMAND}?${encodeURIComponent(JSON.stringify([command, docUri, frontmatter?.basePath]))})`,
 				}

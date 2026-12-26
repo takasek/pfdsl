@@ -10,7 +10,7 @@
 - **偽の不変性**: 仕様書は実装知見の issue 経由で改訂される → maintain プロセスが要る。同型で、スキル成果物のうち一部だけが整備プロセスの出力として更新経路を持ち他は open input のまま残る非対称が起きる（`pfd_lens_agent`）。`status: done` の external input が実際には進み続けている場合、後続が依存するのは版でなく存在であることと現行版の一次情報の所在を description に書いて解消する（`adrs` / `toolchain`）
 - **入力充足**: 修正開発に `base_code`・PoC が欠落、ADR 起草に参照図が欠落 → ID 捏造が発生。プロセスの description が集約対象として名指しする素材が artifact 化されておらず入力エッジに現れない形も同型（`gen_plugin` の `.claude/commands/pfd-*.md`・`.claude/agents/pfd-lens.md`）。description が既存出力の読み返しを述べるのに入力エッジが無い場合、通常入力は循環になるため `>>?` で表す（`deploy_install_layer` の `installed_l3_layer`）
 - **status 単調性**: `check` の W003 が機械検出する
-- **同種対称性**: `published_cli` が持つ全消費エッジを `published_libraries` も持つか。`quality_guide` 新設時に `findings.criteria` の反映先列挙への追随が漏れた（読み直しで検出、2026-07-08）。`grill_skill`（#481）追加時も同型の見落としを検出（対策は `.pfdsl/workflow.md`「配布スキルの新規追加時の横断照合」参照、2026-07-19）
+- **同種対称性**: `published_cli` が持つ全消費エッジを `published_libraries` も持つか。`quality_guide` 新設時に `findings.criteria` の反映先列挙への追随が漏れた（読み直しで検出、2026-07-08）。`grill_skill`（#481）追加時も同型の見落としを検出（対策は `scripts/check-skill-wiring.mjs` の横断照合、2026-07-19）
 
 ## B. 粒度・型
 
@@ -21,13 +21,13 @@
 
 ## C. 仕様・制約（対象 `docs/spec/spec.md`）
 
-- **対称性の欠け**: terminal は feedback 消費を除外、open input は除外なし → 階層跨ぎ feedback 表現不能。extends の絶対パス禁止は §16 にあり subflow 側に無い
+- **対称性の欠け**: terminal は feedback 消費を除外、open input は除外なし → 階層跨ぎ feedback 表現不能。extends の絶対パス禁止は §16 にあり subflow 側に無い <!-- spec-ref-literal: historical review scenario or reference-notation example -->
 - **字義 vs 実装**: 孤立 node-decl は字義では境界不一致 error、実装は無視
 - **能力の否定記述**: 「`check` は循環を検出しない」が V010 実装後も skill 本文と pipeline companion の2箇所に残存（2026-07-08 検出・修正）
-- **同名異義**: 「terminal artifact」が §3.3 / subflow 境界 / `graph io` で三様
-- **三点登記〔機構〕**: §15.X・§16・実装コードの3点対称登記。二重割当（V025 が group 循環と subflow 境界の両方に発行）を検出
+- **同名異義**: 「terminal artifact」が §3.3 / subflow 境界 / `graph io` で三様 <!-- spec-ref-literal: historical review scenario or reference-notation example -->
+- **三点登記〔機構〕**: §15.X・§16・実装コードの3点対称登記。二重割当（V025 が group 循環と subflow 境界の両方に発行）を検出 <!-- spec-ref-literal: historical review scenario or reference-notation example -->
 - **stale 前方参照〔機構〕**: `[[SPEC_xxx?]]` と `(SPEC_xxx)` の id 一致を `check-forward-ref-markers.mjs` が検出（#326）
-- **仕様ID相互参照〔機構〕**: `(SPEC_xxx)` 定義の一意性と `[[SPEC_xxx]]` の dangling を `check-spec-ids.mjs` が検査（ADR-0027、#328）
+- **仕様ID相互参照〔機構〕**: `(SPEC_xxx)` 定義の一意性と `[[SPEC_xxx]]` の dangling を `check-spec-ids.mjs` が検査（ADR-0027、#328） <!-- spec-ref-literal: specification reference syntax example -->
 - **由来**: ADR-0020・`docs/adr/0020-spec-stress-testing/`。実行手順は `/spec-stress-test`
 
 ## D. CLI 変更時の監査軸
@@ -39,7 +39,7 @@
 - **出力形式**: text 出力と JSON 出力が同じ情報を表しているか、キー名（camelCase 等）が既存コマンドと揃っているかを確認する
 - **エラーモードの出力規約**: `--json` 指定時の失敗（parse エラー・id 未検出・書き込み拒否等）が `{ ok: false, ... }` の形で stdout に出るか、stderr が空かを確認する
 - **exit code の意味**: 0=成功・1=検証/実行エラー・2=usage エラーという区分が新設コマンドでも保たれているかを確認する
-- **stdout・stderr の規律（ADR-0022）**: gofmt モデル（プレビュー/--write/--check）と、成果物・診断情報の出力先分離が守られているかを確認する
+- **stdout・stderr の規律（ADR-0022）**: ファイルを書き換えるコマンドが gofmt モデル（プレビュー/--write/--check）に従うかと、成果物・診断情報の出力先分離が守られているかを確認する。例外は ADR-0030 がこのモデルの対象外とした `meta set` だけである
 - **ライブラリ公開 API 名の追従**: エクスポートされる型・関数名がコマンド名の改名に追随しているか、旧称（例: `AuditSync*`）が残存していないかを確認する
 - **生成物の再生成と冪等性**: `make gen-plugin` / `make gen-readme-cli` を再実行して diff が出ないかを確認する（ヘルプ文言変更時は特に）
 - **バージョンと変更記録**: 破壊的変更なら次回リリースの semver 扱い（0.x は minor bump）が ADR の Consequences に記録されているかを確認する

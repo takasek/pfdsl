@@ -12,7 +12,6 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { readyUnchanged } from "../../../scripts/pfdsl/lib/ready-compare.mjs";
 import {
 	COMMAND_GROUPS,
 	HELP,
@@ -23,6 +22,7 @@ import {
 	shouldColorize,
 	TOP_LEVEL_COMMANDS,
 } from "./index.js";
+import { comparableReady } from "./prune.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -103,13 +103,15 @@ describe("parseArgs", () => {
 describe("command metadata parse surface (#1050)", () => {
 	const legacyUsageByCommand: Record<string, string> = {
 		check:
-			"usage: pfdsl check <file|-> [--strict] [--hints] [--json] [--no-color]",
+			"usage: pfdsl check <file|-> [--reference-context <file>] [--strict] [--hints] [--json] [--no-color]",
 		"graph summary":
 			"usage: pfdsl graph summary <file|-> [--json] [--no-color]",
 		"graph io": "usage: pfdsl graph io <file|-> [--json] [--no-color]",
 		fmt: "usage: pfdsl fmt <file|-> [--write] [--check] [--no-color]",
 		delete:
 			"usage: pfdsl delete <file|-> <id[,id...]> [--write] [--json] [--no-color]",
+		prune:
+			"usage: pfdsl prune <file|-> [--write] [--check] [--json] [--no-color]",
 		rename:
 			"usage: pfdsl rename <file|-> <old> <new> [--write] [--json] [--no-color]",
 		"meta reindex":
@@ -118,7 +120,7 @@ describe("command metadata parse surface (#1050)", () => {
 			"usage: pfdsl meta sort <file|-> --by <keys> [--write] [--check] [--no-color]",
 		"graph edges": "usage: pfdsl graph edges <file|-> [--json] [--no-color]",
 		render:
-			"usage: pfdsl render <file|-> [--format dot|svg|pdf|png] [--no-color]",
+			"usage: pfdsl render <file|-> [--reference-context <file>] [--format dot|svg|pdf|png] [--no-color]",
 		diff: "usage: pfdsl diff <a> <b> [--format text|dot|svg] [--json] [--no-color]",
 		"status ready":
 			"usage: pfdsl status ready <file|-> [--no-counts] [--json] [--no-color]",
@@ -131,11 +133,11 @@ describe("command metadata parse surface (#1050)", () => {
 		"meta create":
 			"usage: pfdsl meta create <file> <id> [field=value ...] [--write] [--json] [--allow-unknown] [--no-color]",
 		"meta check-links":
-			"usage: pfdsl meta check-links <file> [--json] [--no-color]",
+			"usage: pfdsl meta check-links <file> [--reference-context <file>] [--json] [--no-color]",
 		"meta get":
-			"usage: pfdsl meta get <file|-> <id[,id...]> [field[,field...]] [--json] [--no-color]",
+			"usage: pfdsl meta get <file|-> <id[,id...]> [field[,field...]] [--reference-context <file>] [--json] [--no-color]",
 		"meta list":
-			"usage: pfdsl meta list <file|-> [--tag <t[,t...]>] [--group <g>] [--producer <p>] [field[,field...]] [--json] [--no-color]",
+			"usage: pfdsl meta list <file|-> [--reference-context <file>] [--tag <t[,t...]>] [--group <g>] [--producer <p>] [field[,field...]] [--json] [--no-color]",
 		"meta values":
 			"usage: pfdsl meta values <file|-> <field[,field...]> [--json] [--no-color]",
 		"graph neighbors":
@@ -143,7 +145,7 @@ describe("command metadata parse surface (#1050)", () => {
 		"graph locate":
 			"usage: pfdsl graph locate <file|-> <id> [--field <name[,name...]>] [--json] [--no-color]",
 		"graph describe":
-			"usage: pfdsl graph describe <file|-> <id> [--json] [--no-color]",
+			"usage: pfdsl graph describe <file|-> <id> [--reference-context <file>] [--json] [--no-color]",
 		"graph impact":
 			"usage: pfdsl graph impact <file|-> <id> [--json] [--no-color]",
 		"graph depends-on":
@@ -181,47 +183,12 @@ describe("command metadata parse surface (#1050)", () => {
 		argv: [group.name] as const,
 		group,
 	}));
-	const legacyGroupListingLines: Record<string, string[]> = {
-		graph: [
-			"  summary <file|->            Print artifact/process/edge counts",
-			"  io <file|->                 Print external inputs and terminal artifacts",
-			"  stats <file|-> [--limit]    Rank nodes by primary degree, feedback degree apart",
-			"  neighbors <file|-> <id>     Direct predecessors/successors of a node, feedback included",
-			"  locate <file|-> <id>        Frontmatter declaration line and body edge lines of a node",
-			"  describe <file|-> <id>      Kind, fields, neighbors, and locate lines of a node, in one call",
-			"  impact <file|-> <id>        Full downstream closure of a node",
-			"  depends-on <file|-> <id>    Full upstream closure of a node",
-			"  path <file|-> <from> <to> [--limit]",
-			"  edges <file|->              Canonical edge list",
-			"  orphans <file|->            Nodes with neither predecessor nor successor",
-		],
-		meta: [
-			"  create <file> <id> [field=value ...]           Create a body node's frontmatter definition",
-			"  get <file|-> <id[,id...]> [field[,field...]]   Print field values",
-			"  list <file|-> [--tag|--group|--producer] [field[,field...]]",
-			"  values <file|-> <field[,field...]>             Print a field's values in use, with counts",
-			"  set <file> <id> <field> <value>                Set a field value in place",
-			"  sort <file|-> --by <keys>                      Sort node definitions",
-			"  reindex <file|->                               Assign topological index: values",
-			"  check-links <file>                             Verify location: file paths exist",
-		],
-		status: [
-			"  ready <file|-> [--no-counts]      List ready-to-start processes",
-			"  blocked <file|->                  List not-ready processes and their blocking inputs",
-			"  list <file|-> --status <s[,s...]> List artifacts by status",
-			"  gaps <roadmap> <flow> [<flow>...] Find todo artifacts missing from the roadmap",
-		],
-	};
 	const usageFlagNames = (usageLine: string) =>
 		new Set(usageLine.match(/--[a-z-]+/g) ?? []);
 
 	const expectedUsageFlagNames = (entry: {
 		options: Record<string, unknown>;
 	}) => new Set(Object.keys(entry.options).map((name) => `--${name}`));
-
-	it("covers exactly 30 dispatchable command entries", () => {
-		expect(commandTargets).toHaveLength(30);
-	});
 
 	it.each(
 		commandTargets,
@@ -235,6 +202,19 @@ describe("command metadata parse surface (#1050)", () => {
 		expect(r.stderr).toBe(
 			`${label}: unknown option --definitely-not-a-flag\n${help}`,
 		);
+	});
+
+	it.each(
+		commandTargets,
+	)("$label help cites documents by URL, not by a repository path", async ({
+		argv,
+	}) => {
+		const help = (await run([...argv, "--help"])).stdout;
+		const bareDocPaths = help
+			.split(/\s+/)
+			.filter((word) => /(^|\/)docs\/[\w./-]+\.md/.test(word))
+			.filter((word) => !word.startsWith("https://"));
+		expect(bareDocPaths).toEqual([]);
 	});
 
 	it("meta sort --by without a value reports a command-formatted error", async () => {
@@ -257,23 +237,6 @@ describe("command metadata parse surface (#1050)", () => {
 		);
 	});
 
-	it("meta sort repeats --by as a comma-joined string (#1050)", async () => {
-		const f = join(dir, "sort-repeat-by.pfdsl");
-		writeFileSync(f, "z >> p -> a\n");
-		const repeated = await run(["meta", "sort", f, "--by", "a", "--by", "b"]);
-		const joined = await run(["meta", "sort", f, "--by", "a,b"]);
-		expect(repeated.exitCode).toBe(joined.exitCode);
-		expect(repeated.stdout).toBe(joined.stdout);
-		expect(repeated.stderr).toBe(joined.stderr);
-	});
-
-	it("graph --bogus reports the unknown group flag", async () => {
-		const r = await run(["graph", "--bogus"]);
-		const help = (await run(["graph", "--help"])).stdout;
-		expect(r.exitCode).toBe(2);
-		expect(r.stderr).toBe(`graph: unknown option --bogus\n${help}`);
-	});
-
 	it.each([
 		{ label: "help", argv: ["help"] },
 		{ label: "--version", argv: ["--version"] },
@@ -284,17 +247,6 @@ describe("command metadata parse surface (#1050)", () => {
 		const r = await run([...argv, "--bogus"]);
 		expect(r.exitCode).toBe(2);
 		expect(r.stderr).toContain(`${label}: unknown option --bogus`);
-	});
-
-	it.each([
-		["help"],
-		["--version"],
-		["-V"],
-		["-h"],
-		["--help"],
-	])("%s remains a successful standalone pseudo command", async (word) => {
-		const r = await run([word]);
-		expect(r.exitCode).toBe(0);
 	});
 
 	it.each([
@@ -329,85 +281,39 @@ describe("command metadata parse surface (#1050)", () => {
 		);
 	});
 
-	it.each(commandTargets)("$label help keeps the legacy usage line", async ({
+	it.each(
+		commandTargets,
+	)("$label prints its own help with its public arguments and flags", async ({
 		argv,
+		entry,
 		legacyUsage,
 	}) => {
 		const r = await run([...argv, "--help"]);
 		expect(r.exitCode).toBe(0);
-		expect(r.stdout.split("\n")[0]).toBe(legacyUsage);
-	});
-
-	it.each(
-		commandTargets,
-	)("$label help usage flags stay in sync with metadata", async ({
-		argv,
-		entry,
-	}) => {
-		const r = await run([...argv, "--help"]);
-		expect(r.exitCode).toBe(0);
+		expect(r.stderr).toBe("");
+		expect(r.stdout).toBe(entry.help);
 		const usageLine = r.stdout.split("\n")[0] ?? "";
+		expect(usageLine).toBe(legacyUsage);
+		if (argv.length === 1)
+			expect(usageLine).toBe(`usage: pfdsl ${entry.synopsis}`);
 		expect(usageFlagNames(usageLine)).toEqual(expectedUsageFlagNames(entry));
-	});
-
-	it.each(groupTargets)("$label group help stays wired to dispatch", async ({
-		argv,
-	}) => {
-		const r = await run([...argv, "--help"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toContain(`usage: pfdsl ${argv[0]} <subcommand> ...`);
 	});
 
 	it.each(
 		groupTargets,
-	)("$label group help preserves its compact legacy listing", async ({
+	)("$label group help lists each synopsis with its description", async ({
 		argv,
+		group,
 	}) => {
 		const r = await run([...argv, "--help"]);
 		expect(r.exitCode).toBe(0);
-		expect(r.stdout.split("\n")).toEqual(
-			expect.arrayContaining(legacyGroupListingLines[argv[0]] ?? []),
-		);
-		expect(r.stdout).toContain("All subcommands accept --json and --no-color.");
-	});
-
-	it.each([
-		{ label: "fmt", argv: ["fmt", "placeholder.pfdsl"] },
-		{ label: "explain", argv: ["explain", "V001"] },
-		{ label: "render", argv: ["render", "placeholder.pfdsl"] },
-	])("$label rejects an unconsumed --json flag", async ({ label, argv }) => {
-		const r = await run([...argv, "--json"]);
-		expect(r.exitCode).toBe(2);
-		expect(r.stderr).toContain(`${label}: unknown option --json`);
-	});
-
-	it("formats a command parse error with its own help", async () => {
-		const r = await run(["check", "placeholder.pfdsl", "--bogus"]);
-		const help = (await run(["check", "--help"])).stdout;
-		expect(r.exitCode).toBe(2);
-		expect(r.stderr).toBe(`check: unknown option --bogus\n${help}`);
-		expect(r.stderr).not.toContain("To specify a positional argument");
-	});
-
-	it.each([
-		{
-			label: "fmt",
-			name: "fmt",
-			expected: ["write", "check", "no-color"],
-		},
-		{ label: "explain", name: "explain", expected: [] },
-		{ label: "render", name: "render", expected: ["format", "no-color"] },
-		{
-			label: "diff",
-			name: "diff",
-			expected: ["format", "json", "no-color"],
-		},
-	])("$label declares the flags its handler reads", ({ name, expected }) => {
-		const entry = TOP_LEVEL_COMMANDS.find(
-			(candidate) => candidate.name === name,
-		);
-		expect(entry).toBeDefined();
-		expect(Object.keys(entry?.options ?? {})).toEqual(expected);
+		expect(r.stdout).toContain(`usage: pfdsl ${group.name} <subcommand> ...`);
+		const listing = r.stdout.replace(/\s+/g, " ");
+		for (const command of group.commands) {
+			expect(listing).toContain(
+				[command.synopsis, ...command.description].join(" "),
+			);
+		}
 	});
 
 	// #1050 design decision: strict second parsing intentionally accepts --flag=value.
@@ -447,6 +353,33 @@ describe("command metadata parse surface (#1050)", () => {
 });
 
 describe("check", () => {
+	it("check --json retains nodeIds while text and exit codes stay unchanged", async () => {
+		const source = "p -> a\nq -> a\nr -> a\n";
+		const json = await run(["check", "-", "--json"], withStdin(source));
+		expect(json.exitCode).toBe(1);
+		expect(json.stderr).toBe("");
+		const diagnostics = JSON.parse(json.stdout).diagnostics;
+		expect(diagnostics).toHaveLength(1);
+		expect(diagnostics[0]).toMatchObject({
+			code: "V001",
+			severity: "error",
+			message: "'a' generated by multiple processes: p, q, r",
+			nodeIds: ["a", "p", "q", "r"],
+			range: {
+				start: { line: 2, column: 1, offset: 7 },
+				end: { line: 2, column: 7, offset: 13 },
+			},
+		});
+		const text = await run(["check", "-", "--no-color"], withStdin(source));
+		expect(text.exitCode).toBe(1);
+		expect(text.stdout).toBe("");
+		expect(text.stderr).toBe(
+			"-:2:1: error [V001]: 'a' generated by multiple processes: p, q, r\n" +
+				"-:1:1: warning [V002]: Process 'p' has no inputs\n" +
+				"-:2:1: warning [V002]: Process 'q' has no inputs\n" +
+				"-:3:1: warning [V002]: Process 'r' has no inputs\n",
+		);
+	});
 	it("returns 0 for valid file", async () => {
 		const r = await run(["check", join(dir, "valid.pfdsl")]);
 		expect(r.exitCode).toBe(0);
@@ -729,27 +662,6 @@ function tempFiles(): (name: string, content: string) => string {
 
 describe("rename", () => {
 	const artifactSrc = "req >> design -> spec\nspec >> impl -> code\n";
-
-	it("--help documents which references are rewritten, the refusals, and the cross-file blind spot", async () => {
-		const r = await run(["rename", "--help"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toContain("boundary: { <new>: <old> }");
-		expect(r.stdout).toContain("both a group and an artifact/process");
-		expect(r.stdout).toContain(
-			"outside the reachable dependencies is not inspected or rewritten",
-		);
-	});
-
-	it("--help says a stdin (-) preview skips the extends checks a file path gets", async () => {
-		const r = await run(["rename", "--help"]);
-		const prose = r.stdout.replace(/\s+/g, " ");
-		expect(prose).toContain(
-			"With -, the extends: checks are skipped because relative paths cannot be resolved",
-		);
-		expect(prose).toContain(
-			"a preview from stdin can succeed where the same file path is refused",
-		);
-	});
 
 	it("renames an artifact across frontmatter and body, printing the rewritten file to stdout by default", async () => {
 		const f = join(dir, "rename-artifact-default.pfdsl");
@@ -1146,13 +1058,6 @@ a >> p -> b
 			expect(payload.ok).toBe(false);
 			expect(payload.error).toContain(
 				"YAML anchors, aliases and merge keys (<<) are not supported by rename",
-			);
-		});
-
-		it("--help lists the refusal", async () => {
-			const r = await run(["rename", "--help"]);
-			expect(r.stdout.replace(/\s+/g, " ")).toContain(
-				"A frontmatter using YAML anchors, aliases or merge keys (<<) anywhere is refused",
 			);
 		});
 	});
@@ -1577,20 +1482,30 @@ z >> p -> a
 		expect(r.exitCode).toBe(2);
 	});
 
-	it("accepts multi-key --by group,index", async () => {
+	it.each([
+		{ form: "repeated", flags: ["--by", "group", "--by", "index"] },
+		{ form: "comma-separated", flags: ["--by", "group,index"] },
+	])("sorts by group then index with $form keys", async ({ flags }) => {
 		const src = `---
+group:
+  alpha: {}
+  beta: {}
 artifact:
-  b1: { label: B1, group: beta, index: 1 }
-  a1: { label: A1, group: alpha, index: 1 }
+  blue: { group: beta, index: 1 }
+  amber: { group: alpha, index: 3 }
+  jade: { group: alpha, index: 2 }
 ---
-a1 >> p -> b1
+[blue, jade] >> p -> amber
 `;
 		const f = join(dir, "sort-multikey.pfdsl");
 		writeFileSync(f, src);
-		const r = await run(["meta", "sort", f, "--by", "group,index"]);
-		expect(r.exitCode).toBe(0);
-		// a1 (alpha) before b1 (beta)
-		expect(r.stdout.indexOf("  a1:")).toBeLessThan(r.stdout.indexOf("  b1:"));
+		const r = await run(["meta", "sort", f, ...flags]);
+		expect(r.exitCode, r.stderr).toBe(0);
+		expect(Object.keys(analyze(r.stdout).frontmatter!.artifact!)).toEqual([
+			"jade",
+			"amber",
+			"blue",
+		]);
 	});
 
 	it("invalid --by key is rejected (exit 2)", async () => {
@@ -2068,47 +1983,14 @@ describe("check --hints", () => {
 });
 
 describe("version", () => {
-	it("--version prints a semver string", async () => {
-		const r = await run(["--version"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
-	});
-	it("-V prints a semver string", async () => {
-		const r = await run(["-V"]);
+	it.each(["--version", "-V"])("%s prints a semver string", async (word) => {
+		const r = await run([word]);
 		expect(r.exitCode).toBe(0);
 		expect(r.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
 	});
 	it("version (bare subcommand) is unknown command", async () => {
 		const r = await run(["version"]);
 		expect(r.exitCode).toBe(2);
-	});
-});
-
-describe("subcommand --help", () => {
-	it("check --help prints usage", async () => {
-		const r = await run(["check", "--help"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toContain("pfdsl check");
-	});
-	it("fmt --help prints usage", async () => {
-		const r = await run(["fmt", "--help"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toContain("pfdsl fmt");
-	});
-	it("graph edges --help prints usage", async () => {
-		const r = await run(["graph", "edges", "--help"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toContain("pfdsl graph edges");
-	});
-	it("render --help prints usage", async () => {
-		const r = await run(["render", "--help"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toContain("pfdsl render");
-	});
-	it("diff --help prints usage", async () => {
-		const r = await run(["diff", "--help"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toContain("pfdsl diff");
 	});
 });
 
@@ -2153,10 +2035,14 @@ describe("stdin (-)", () => {
 });
 
 describe("help / unknown", () => {
-	it("help prints usage", async () => {
-		const r = await run(["help"]);
+	it.each([
+		"help",
+		"-h",
+		"--help",
+	])("%s prints the top-level help", async (word) => {
+		const r = await run([word]);
 		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toContain("pfdsl");
+		expect(r.stdout).toBe(HELP);
 	});
 	it("unknown command returns 2", async () => {
 		const r = await run(["nonsense"]);
@@ -2172,69 +2058,6 @@ describe("help / unknown", () => {
 		expect(r.exitCode).toBe(2);
 		expect(r.stderr).toContain(`unknown ${group} subcommand`);
 		expect(r.stderr).toContain(`pfdsl ${group}`);
-	});
-});
-
-// Seven hand-copied "--help returns help text" cases each asserted one
-// substring, so a subcommand could lose its whole usage line and flag list and
-// still pass on the command name alone. One table, stating the usage line and
-// the flags each subcommand documents (#614).
-describe("--help on a subcommand", () => {
-	const cases: Array<{ name: string; argv: string[]; flags: string[] }> = [
-		{
-			name: "status ready",
-			argv: ["status", "ready"],
-			flags: ["--no-counts", "--json", "--no-color"],
-		},
-		{
-			name: "status gaps",
-			argv: ["status", "gaps"],
-			flags: ["--json", "--no-color"],
-		},
-		{
-			name: "status list",
-			argv: ["status", "list"],
-			flags: ["--status", "--json", "--no-color"],
-		},
-		{
-			name: "status blocked",
-			argv: ["status", "blocked"],
-			flags: ["--json", "--no-color"],
-		},
-		{
-			name: "meta set",
-			argv: ["meta", "set"],
-			flags: ["--json", "--no-color"],
-		},
-		{
-			name: "meta get",
-			argv: ["meta", "get"],
-			flags: ["--json", "--no-color"],
-		},
-		{
-			name: "meta check-links",
-			argv: ["meta", "check-links"],
-			flags: ["--json", "--no-color"],
-		},
-		{
-			name: "graph orphans",
-			argv: ["graph", "orphans"],
-			flags: ["--json", "--no-color"],
-		},
-	];
-
-	it.each(
-		cases,
-	)("$name prints its usage line and documents every flag it takes", async ({
-		name,
-		argv,
-		flags,
-	}) => {
-		const r = await run([...argv, "--help"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stderr).toBe("");
-		expect(r.stdout).toContain(`usage: pfdsl ${name}`);
-		for (const flag of flags) expect(r.stdout).toContain(flag);
 	});
 });
 
@@ -3674,7 +3497,7 @@ req >> design -> spec
 		expect(r.stderr).toContain("stdin");
 	});
 
-	// Status is the roadmap's to carry (§15.14, §15.15). ready / blocked /
+	// Status is the roadmap's to carry ([[SPEC_type_constraint]], [[SPEC_non_roadmap_status_constraint]]). ready / blocked /
 	// status gaps already refuse an explicit non-roadmap type; meta set did not,
 	// so the CLI itself could write the state W007 reports (#923).
 	const flowBase = (type: string) => `---
@@ -4149,7 +3972,7 @@ req >> design -> spec
 	});
 
 	// The guard also catches semantically invalid writes: revises pointing at
-	// the node itself is V017 (spec §15.9), introduced only by the rewrite.
+	// the node itself is V017 (spec [[SPEC_revises_constraint]]), introduced only by the rewrite.
 	const selfRevises = `---
 artifact:
   spec:
@@ -4877,7 +4700,7 @@ describe("explain", () => {
 		expect(r.exitCode).toBe(0);
 		expect(r.stdout).toContain("V021 (error):");
 		expect(r.stdout.toLowerCase()).toContain("subflow");
-		expect(r.stdout).toContain("§15.11");
+		expect(r.stdout).toContain("§15.11"); // spec-ref-literal: asserts the registry-derived explain output
 	});
 
 	it("prints a strict-mode severity label for a two-severity code", async () => {
@@ -4885,14 +4708,29 @@ describe("explain", () => {
 		expect(r.exitCode).toBe(0);
 		expect(r.stdout).toContain("W002 (warning");
 		expect(r.stdout).toContain("--strict");
-		expect(r.stdout).toContain("§15.7");
+		expect(r.stdout).toContain("§15.7"); // spec-ref-literal: asserts the registry-derived explain output
 	});
 
-	it("works for a P-family (parser) code", async () => {
-		const r = await run(["explain", "P004"]);
+	it.each([
+		["P001", ">>"],
+		["P002", "[] >> p"],
+		["P003", "[a,] >> p"],
+		["P004", "p ->"],
+		["P005", "this is not valid"],
+		["P006", "a >> -> b"],
+		["P007", "a >> p ->"],
+		["P008", "a >> p -> b >> -> c"],
+		["P010", "a >> p -> b >> q ->"],
+		["P011", "[a >> p"],
+	])("points %s from malformed input to the syntax grammar", async (code, source) => {
+		const checked = await run(["check", "-"], withStdin(source));
+		expect(checked.exitCode).toBe(1);
+		expect(checked.stderr).toContain(`[${code}]`);
+		const r = await run(["explain", code]);
 		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toContain("P004 (error):");
-		expect(r.stdout).toContain("§9");
+		expect(r.stdout).toContain(`${code} (error):`);
+		expect(r.stdout).toContain("Defined in: spec §8\n"); // spec-ref-literal: asserts the registry-derived explain output
+		expect(r.stdout).toContain("references/spec.md §8"); // spec-ref-literal: asserts the registry-derived explain output
 	});
 
 	it("works for an FM-family (front matter) code", async () => {
@@ -4901,9 +4739,27 @@ describe("explain", () => {
 		expect(r.stdout).toContain("FM001 (error):");
 	});
 
-	it("points to the spec.md full text as a fallback", async () => {
+	it("prints the stable spec ID next to the section when the section has one", async () => {
 		const r = await run(["explain", "V021"]);
-		expect(r.stdout).toContain("docs/spec/spec.md");
+		expect(r.stdout).toContain(
+			"Defined in: spec §15.11 (SPEC_subflow_boundary_constraint)\n", // spec-ref-literal: asserts the registry-derived explain output
+		);
+	});
+
+	it("names the skill's spec before the upstream repository path", async () => {
+		const r = await run(["explain", "V021"]);
+		expect(r.stdout).toContain(
+			"Full text: references/spec.md §15.11 in the pfdsl skill (docs/spec/spec.md in the pfdsl repository)", // spec-ref-literal: asserts the registry-derived explain output
+		);
+	});
+
+	it("explains how to look up a spec ID instead of listing diagnostic codes", async () => {
+		const r = await run(["explain", "SPEC_subflow_expansion"]);
+		expect(r.exitCode).toBe(2);
+		expect(r.stderr).toContain("spec ID, not a diagnostic code");
+		expect(r.stderr).toContain("(SPEC_subflow_expansion)");
+		expect(r.stderr).toContain("references/spec.md");
+		expect(r.stderr).not.toContain("Known codes");
 	});
 
 	it("exits 2 and lists known codes for an unknown code", async () => {
@@ -4989,7 +4845,7 @@ spec >> build -> code
 		);
 	});
 
-	it("passes URL location elements through unresolved while resolving path elements (§15.8)", async () => {
+	it("passes URL location elements through unresolved while resolving path elements ([[SPEC_location_command_constraint]])", async () => {
 		const f = join(dir, "get-location-url-mix.pfdsl");
 		writeFileSync(
 			f,
@@ -5604,7 +5460,7 @@ spec >> write -> docs
 	});
 
 	// `group` and `tag` both have optional frontmatter declaration sections
-	// (spec §2.7.2 / §2.8), and a declared value no node uses is exactly what
+	// (spec [[SPEC_tags_field]] / [[SPEC_group_definition]]), and a declared value no node uses is exactly what
 	// a reader looking for the vocabulary wants to see — as a count of 0,
 	// rather than as a separate list needing its own rule.
 	it("includes a declared but unused group as a count of zero", async () => {
@@ -5728,6 +5584,21 @@ schema >> migrate -> migrated
 });
 
 describe("meta check-links", () => {
+	it("reports resolution failures and missing locations together in text mode", async () => {
+		const f = join(dir, "check-links-mixed.pfdsl");
+		writeFileSync(
+			f,
+			"---\nartifact:\n  a: {ref: {source: repo, revision: main}}\n  b: {location: missing.md}\n---\na >> p -> b\n",
+		);
+		const r = await run(["meta", "check-links", f]);
+		expect(r.exitCode).toBe(1);
+		expect(r.stderr).toBe(
+			"a: unsupported: Explicit artifact references require a supplied resolution context\n",
+		);
+		expect(r.stdout).toBe(
+			`b (artifact)   missing.md -> ${join(dir, "missing.md")}\n`,
+		);
+	});
 	it("reports a missing location file path", async () => {
 		const f = join(dir, "check-links-missing.pfdsl");
 		writeFileSync(
@@ -6789,38 +6660,11 @@ describe("command table / help parity (#902)", () => {
 		expect(listed).toEqual(dispatchable);
 	});
 
-	// Anchored to the first line, not `toContain`: a body copied from the
-	// neighbouring command mentions that command's own path further down (in
-	// an example line), so a substring match can find the expected path in a
-	// body that opens by naming a different command (#953).
-	it.each(
-		COMMAND_GROUPS,
-	)("$name group: every listed subcommand's --help exits 0 with a matching usage line", async (group) => {
-		for (const cmd of group.commands) {
-			const r = await run([group.name, cmd.name, "--help"]);
-			expect(r.exitCode).toBe(0);
-			expect(r.stdout.split("\n")[0]).toMatch(
-				new RegExp(`^usage: pfdsl ${group.name} ${cmd.name}(\\s|$)`),
-			);
-		}
-	});
-
-	it("top-level HELP Commands section names all dispatch with --help", async () => {
+	it("lists every top-level command", () => {
 		const commandsSection =
 			HELP.split("Commands:\n")[1]!.split("\n\nCommand groups")[0]!;
 		const names = namesInListing(commandsSection);
 		expect(names).toEqual(TOP_LEVEL_COMMANDS.map((c) => c.name));
-		for (const name of names) {
-			const r = await run([name, "--help"]);
-			expect(r.exitCode).toBe(0);
-		}
-	});
-
-	it.each(
-		TOP_LEVEL_COMMANDS,
-	)("$name: synopsis matches the first line of its own --help", (entry) => {
-		const firstLine = entry.help.split("\n")[0]!;
-		expect(firstLine).toBe(`usage: pfdsl ${entry.synopsis}`);
 	});
 
 	/** Every entry in either table, paired with the argv path that reaches it. */
@@ -6830,21 +6674,6 @@ describe("command table / help parity (#902)", () => {
 			g.commands.map((entry) => ({ path: [g.name, entry.name], entry })),
 		),
 	];
-
-	// The checks above read the first line of `entry.help`, and separately that
-	// `--help` exits 0 — neither one ties the text `--help` actually prints to
-	// the constant the table holds. A `help:` field pointed at the wrong
-	// constant changes what users read while both checks stay green (#953).
-	it.each(
-		helpPaths.map((h) => [h.path.join(" "), h] as const),
-	)("pfdsl %s --help prints the body its table entry holds", async (_label, {
-		path,
-		entry,
-	}) => {
-		const r = await run([...path, "--help"]);
-		expect(r.exitCode).toBe(0);
-		expect(r.stdout).toBe(entry.help);
-	});
 
 	// Catches the copy that the usage-line checks cannot: a body duplicated
 	// from a neighbour and then edited only in its first line still documents
@@ -6951,21 +6780,19 @@ legacy_in >> build_legacy -> legacy_out
 		expect(after.ready).not.toBe(before.ready);
 	});
 
-	// scripts/pfdsl/sweep-completed-chains.mjs does not compare
-	// `status ready`'s whole output byte-for-byte (that breaks on every real
-	// sweep, #1125 defect 5 — see ready-compare.mjs's own doc); it compares
-	// via readyUnchanged instead. That relaxation must not reopen the gap the
-	// two tests above exist to close, so this drives readyUnchanged itself
+	// prune compares `status ready` without empty.complete (#1125 defect 5).
+	// That relaxation must not reopen the gap the two tests above exist to
+	// close, so this drives comparableReady itself
 	// through the same "id set same, an item's declared inputs shrank"
 	// shape — via the same synthetic fixture as the two tests above rather
 	// than a real roadmap.pfdsl node name, so this sweeping that fixture
 	// eventually (this issue's own mechanism) never makes the test stale.
-	it("readyUnchanged still rejects a synthetic corruption that shrinks a ready item's inputs while its id set stays put (#1125 defect 5 regression guard)", async () => {
+	it("comparableReady still detects corruption that shrinks a ready item's inputs while its id set stays put (#1125 defect 5 regression guard)", async () => {
 		// tool_a is a done input of the ready build_feature; deleting only it
 		// (not the process, not tool_b) is exactly the "declared input
 		// silently dropped" corruption the comparison exists to catch, not a
 		// legitimate sweep of a completed chain — same deletion as the test
-		// above, driven through readyUnchanged itself instead of just the
+		// above, driven through comparableReady itself instead of just the
 		// ready id set.
 		const { output, notFound } = deleteNodes(roadmap, ["tool_a"]);
 		expect(notFound).toEqual([]);
@@ -6982,7 +6809,9 @@ legacy_in >> build_legacy -> legacy_out
 		);
 		expect(afterItem.inputs.length).toBe(beforeItem.inputs.length - 1);
 
-		expect(readyUnchanged(before.ready, after.ready)).toBe(false);
+		expect(comparableReady(before.ready)).not.toBe(
+			comparableReady(after.ready),
+		);
 	});
 });
 

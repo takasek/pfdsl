@@ -1,8 +1,10 @@
-import { type DiffReport, resolveLocationFsPath } from "@pfdsl/core";
+import type { DiffReport } from "@pfdsl/core";
 import type { MessageFromWebview, MessageToWebview } from "@pfdsl/editor";
 import {
 	applyPreviewEdit,
 	buildLocations,
+	type DocumentModel,
+	type DocumentReference,
 	findFrontmatterDefinitionRange,
 	findNodeOccurrenceRanges,
 	nodeIdAtSourcePosition,
@@ -10,6 +12,7 @@ import {
 	positionOfNodeId,
 	RenameTracking,
 	repairResultMessage,
+	resolveDocumentReference,
 } from "@pfdsl/editor";
 import * as vscode from "vscode";
 import {
@@ -295,8 +298,9 @@ type QuickPickLocationItem = vscode.QuickPickItem & {
 async function handleOpenLocation(
 	docFsPath: string,
 	locs: string[],
+	reference: Pick<DocumentReference, "kind" | "id" | "field">,
+	model: Pick<DocumentModel, "frontmatter" | "diagnostics">,
 	fallbackViewColumn?: vscode.ViewColumn,
-	basePath?: string,
 ): Promise<void> {
 	if (locs.length === 0) return;
 
@@ -311,7 +315,19 @@ async function handleOpenLocation(
 				invalid.push(loc);
 			}
 		} else {
-			const resolvedPath = resolveLocationFsPath(docFsPath, loc, basePath);
+			let resolvedPath: string;
+			try {
+				resolvedPath = resolveDocumentReference(
+					docFsPath,
+					{ ...reference, value: loc },
+					model,
+				).value;
+			} catch (error) {
+				void vscode.window.showErrorMessage(
+					error instanceof Error ? error.message : String(error),
+				);
+				continue;
+			}
 			const resolvedUri = vscode.Uri.file(resolvedPath);
 			let stat: vscode.FileStat | undefined;
 			try {
@@ -392,7 +408,7 @@ function jumpToNode(
 	state: PreviewState,
 	nodeId: string,
 	preserveFocus = false,
-): void {
+): boolean {
 	const { doc } = state;
 	let targetPos: vscode.Position | undefined;
 	let targetEnd: vscode.Position | undefined;
@@ -417,7 +433,7 @@ function jumpToNode(
 		);
 		if (found) targetPos = new vscode.Position(found.line, found.column);
 	}
-	if (!targetPos) return;
+	if (!targetPos) return false;
 	const range = new vscode.Range(
 		targetPos,
 		targetEnd ?? targetPos.translate(0, nodeId.length),
@@ -426,12 +442,19 @@ function jumpToNode(
 		(e) => e.document === doc,
 	);
 	if (existingEditor) {
+		const previous = existingEditor.selection;
+		const selectionChanged =
+			existingEditor.selections?.length !== 1 ||
+			previous?.anchor?.line !== range.start.line ||
+			previous?.anchor?.character !== range.start.character ||
+			previous?.active?.line !== range.end.line ||
+			previous?.active?.character !== range.end.character;
 		existingEditor.selection = new vscode.Selection(
 			targetPos,
 			targetEnd ?? targetPos.translate(0, nodeId.length),
 		);
 		existingEditor.revealRange(range);
-		if (preserveFocus) return;
+		if (preserveFocus) return selectionChanged;
 		const vc = existingEditor.viewColumn;
 		if (vc !== undefined) {
 			vscode.window.showTextDocument(doc, {
@@ -448,6 +471,7 @@ function jumpToNode(
 			preview: false,
 		});
 	}
+	return false;
 }
 
 export function registerPreview(context: vscode.ExtensionContext): {
@@ -540,17 +564,38 @@ export function registerPreview(context: vscode.ExtensionContext): {
 			) {
 				await editFromPreview(state, msg);
 			} else if (msg.type === "nodeClick") {
-				jumpToNode(state, msg.nodeId, msg.preserveFocus);
+				const changed = jumpToNode(state, msg.nodeId, msg.preserveFocus);
+				if (msg.syncId !== undefined && !changed)
+					state.panel.webview.postMessage({
+						type: "nodeSyncComplete",
+						syncId: msg.syncId,
+					} satisfies MessageToWebview);
 			} else if (msg.type === "openUrl") {
 				vscode.env.openExternal(vscode.Uri.parse(msg.url));
 			} else if (msg.type === "openFile") {
-				const fsPath = resolveLocationFsPath(state.doc.uri.fsPath, msg.path);
+				const model = analyzeDocument(state.doc);
+				const { frontmatter } = model;
+				if (frontmatter?.process?.[msg.nodeId]?.subflow !== msg.path) return;
 				const srcVc = vscode.window.visibleTextEditors.find(
 					(e) => e.document === state.doc,
 				)?.viewColumn;
-				openFileActivatingExisting(fsPath, srcVc);
+				await handleOpenLocation(
+					state.doc.uri.fsPath,
+					[msg.path],
+					{ kind: "process", id: msg.nodeId, field: "subflow" },
+					model,
+					srcVc,
+				);
 			} else if (msg.type === "openLocation") {
-				const { frontmatter } = analyzeDocument(state.doc);
+				const model = analyzeDocument(state.doc);
+				const { frontmatter, nodeKinds } = model;
+				const kind = nodeKinds.get(msg.nodeId);
+				if (kind !== "artifact" && kind !== "process") return;
+				const field =
+					kind === "process" &&
+					frontmatter?.process?.[msg.nodeId]?.location === undefined
+						? "subflow"
+						: "location";
 				const locs = buildLocations(frontmatter)[msg.nodeId] ?? [];
 				const srcVc = vscode.window.visibleTextEditors.find(
 					(e) => e.document === state.doc,
@@ -558,8 +603,9 @@ export function registerPreview(context: vscode.ExtensionContext): {
 				await handleOpenLocation(
 					state.doc.uri.fsPath,
 					locs,
+					{ kind, id: msg.nodeId, field },
+					model,
 					srcVc,
-					frontmatter?.basePath,
 				);
 			}
 		});

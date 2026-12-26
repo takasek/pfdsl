@@ -51,11 +51,13 @@ spec >> P -> impl
 - Allowed style attrs: `fillcolor | color | fontcolor | style | penwidth`
 - Apply order: `tags` reverse-merge (first tag wins) → `statusStyles` overrides last (`status` artifact-only)
 
-See [docs/spec/spec.md §2.7](docs/spec/spec.md) for full rules.
+See the [status, tags and style rules](docs/spec/spec.md) ([[SPEC_status_tags_style_mapping]]) for details.
+
+`[[SPEC_…]]` denotes a specification ID. Search for the ID in the linked file to find its definition.
 
 ## `index:` field (external tool numbering)
 
-Artifacts and processes accept an optional `index:` integer. `pfdsl reindex` auto-assigns values in topological order; external tools (e.g. pfd-tools) read them as `D{index}` / `P{index}`. See [docs/spec/spec.md §2.3](docs/spec/spec.md) for constraints.
+Artifacts and processes accept an optional `index:` integer. `pfdsl reindex` auto-assigns values in topological order; external tools (e.g. pfd-tools) read them as `D{index}` / `P{index}`. See the [metadata rules](docs/spec/spec.md) ([[SPEC_id_metadata]]) for constraints.
 
 ## Samples
 
@@ -102,16 +104,18 @@ node packages/cli/dist/cli.js help
 pfdsl <command> [options]
 
 Commands:
-  check <file|-> [--strict] [--hints] [--json] [--no-color]
+  check <file|-> [--reference-context <file>] [--strict] [--hints] [--json] [--no-color]
                            Validate a .pfdsl file (- = stdin)
   explain <code>           Print the summary and spec section for a diagnostic code (e.g. V021)
   fmt <file|-> [--write] [--check] [--no-color]
                            Format a .pfdsl file (- = stdin)
   delete <file|-> <id[,id...]> [--write] [--json] [--no-color]
                            Remove artifacts, processes, or groups from a .pfdsl file (- = stdin)
+  prune <file|-> [--write] [--check] [--json] [--no-color]
+                           Remove completed chains from a roadmap (- = stdin)
   rename <file|-> <old> <new> [--write] [--json] [--no-color]
                            Rename an artifact, process, or group id and every reference to it (- = stdin)
-  render <file|-> [--format dot|svg|pdf|png] [--no-color]
+  render <file|-> [--reference-context <file>] [--format dot|svg|pdf|png] [--no-color]
                            Render as Graphviz DOT (default), SVG, PDF, or PNG (- = stdin)
                            PDF/PNG requires puppeteer in the CLI's own Node env (npm install puppeteer)
   diff <a> <b> [--format text|dot|svg] [--json] [--no-color]
@@ -202,7 +206,7 @@ Adopt it in any repo through the plugin:
 /pfd-init
 ```
 
-`/pfd-init` copies the `.pfdsl/` scaffold for the PFD kinds your project needs, and (optionally, step 3.5) deploys the GitHub-Issues backend automation — workflows and audit scripts — to the repo root, via the `check-install-sync.mjs` script bundled with the `pfd-ops` skill. Running it again refreshes an already-adopted repo. Files a later release dropped are removed and new ones copied without any extra flag; what the extra flags govern is whether a local edit standing in the way is discarded — `--overwrite-local-edits` for an edit on a path that survives, `--delete-edited-orphans` for one on a path that is going away. A rename on the canonical side is reported as a `Possible renames` pair so a local edit on the old path can be carried over to the new one first.
+`/pfd-init` copies the `.pfdsl/` scaffold for the PFD kinds your project needs, and (optionally, step 3.5) deploys the GitHub-Issues backend automation — workflows and audit scripts — to the repo root, via the `check-install-sync.mjs` script bundled with the `pfd-ops` skill. Selecting GitHub Issues records `"githubIssues": {"enabled": true}` in `.pfdsl/config.json` before deployment. Other backends can omit the key. Rerunning the setup refreshes a repository that has enabled the GitHub Issues adapter. Files a later release dropped are removed and new ones copied without any extra flag; what the extra flags govern is whether a local edit standing in the way is discarded — `--overwrite-local-edits` for an edit on a path that survives, `--delete-edited-orphans` for one on a path that is going away. A rename on the canonical side is reported as a `Possible renames` pair so a local edit on the old path can be carried over to the new one first.
 
 Once adopted, use `/pfd-cycle` to run a work cycle and `/pfd-retro` to audit and improve the process.
 

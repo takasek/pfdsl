@@ -20,6 +20,7 @@ function collectRevises(ctx: RuleContext): {
 			diagnostics.push({
 				severity: "error",
 				code: "V016",
+				nodeIds: [aid],
 				message: `'revises' on artifact '${aid}' must be a string, got ${typeof target}`,
 				range: zeroRange(),
 			});
@@ -29,6 +30,7 @@ function collectRevises(ctx: RuleContext): {
 			diagnostics.push({
 				severity: "error",
 				code: "V017",
+				nodeIds: [aid],
 				message: `Artifact '${aid}' revises itself`,
 				range: zeroRange(),
 			});
@@ -38,6 +40,7 @@ function collectRevises(ctx: RuleContext): {
 			diagnostics.push({
 				severity: "error",
 				code: "V016",
+				nodeIds: [aid, target],
 				message: `'revises' target '${target}' of artifact '${aid}' not found in this file`,
 				range: zeroRange(),
 			});
@@ -50,7 +53,7 @@ function collectRevises(ctx: RuleContext): {
 }
 
 /**
- * V016 – V019: the `revises:` chain (§15.9). A revision must point at an
+ * V016 – V019: the `revises:` chain ([[SPEC_revises_constraint]]). A revision must point at an
  * artifact declared in the same file, not at itself; a given artifact may be
  * revised by at most one successor; and the chain must not close into a cycle.
  */
@@ -67,13 +70,14 @@ export function revisesChain(ctx: RuleContext): Diagnostic[] {
 			diagnostics.push({
 				severity: "error",
 				code: "V018",
+				nodeIds: [...new Set([target, ...revisors])],
 				message: `Artifact '${target}' is revised by multiple artifacts: ${revisors.join(", ")}`,
 				range: zeroRange(),
 			});
 		}
 	}
 
-	// V019: one diagnostic per independent cycle (§16).
+	// V019: one diagnostic per independent cycle (the diagnostic code table).
 	const color = new Map<string, "white" | "gray" | "black">();
 	for (const id of Object.keys(ctx.artifactMeta)) color.set(id, "white");
 	function walk(id: string): boolean {
@@ -85,6 +89,7 @@ export function revisesChain(ctx: RuleContext): Diagnostic[] {
 			diagnostics.push({
 				severity: "error",
 				code: "V019",
+				nodeIds: [...new Set([id, target])],
 				message: `Cycle detected in 'revises' chain involving '${id}'`,
 				range: zeroRange(),
 			});

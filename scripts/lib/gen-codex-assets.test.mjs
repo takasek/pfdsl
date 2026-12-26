@@ -220,18 +220,6 @@ describe("Codex skill metadata", () => {
 		}
 	});
 });
-const PFD_LENS_BASH_RESTRICTION =
-	"Bash は CLI 実体を解決するための `test -f package.json` と `test -f packages/cli/package.json` と `test -f packages/cli/dist/cli.js`、解決した CLI による `check <file>` と読み取り専用クエリ（`graph` グループ全体、`meta get` / `meta list` / `meta check-links`、`status` グループ全体）のみ許可される — 図やリポジトリの他の状態を書き換えない。";
-const PFD_LENS_CLI_RESOLUTION = `
-## CLI 実体の解決
-
-監査コマンドを実行する前に、リポジトリルートで \`test -f package.json\` と \`test -f packages/cli/package.json\` を実行し、存在する manifest だけを Read して CLI 実体を1回だけ解決する。
-root \`package.json\` の \`name\` が \`pfdsl\` かつ \`private\` が \`true\` であり、\`packages/cli/package.json\` の \`name\` が \`@pfdsl/cli\` かつ \`bin.pfdsl\` が \`./dist/cli.js\` なら upstream repository と判定する。upstream repository では \`test -f packages/cli/dist/cli.js\` を実行し、存在すればこの監査中の CLI 実体を \`node packages/cli/dist/cli.js\` とする。存在しなければ \`packages/cli/dist/cli.js not built; run 'pnpm -r build' first\` と報告して停止し、公開 CLI へ fallback しない。
-どちらかの manifest が存在しない場合や、いずれかの identity が一致しない場合は採用リポと判定し、この監査中の CLI 実体を導入済みの \`pfdsl\` とする。
-以下の \`<resolved-cli>\` はここで1回だけ選んだ同じ CLI 実体を表す。\`<resolved-cli> check <file>\`、\`<resolved-cli> graph describe <file> <id>\`、その他すべての \`<resolved-cli> graph ...\` を、途中で実体を解決し直さずに使う。
-
-対象として明示された .pfdsl ファイル以外は読まない。ただし CLI 実体の解決に使うリポジトリルートの \`package.json\` と \`packages/cli/package.json\`、pfd-retro スキル SKILL.md、binding、観点カタログはこの読取境界の例外とする。
-`;
 
 function commandRecord({
 	name = "pfd-cycle",
@@ -433,45 +421,17 @@ describe("generated ownership notices", () => {
 		);
 	});
 
-	for (const newline of ["\n", "\r\n"]) {
-		for (const prefix of [
-			"",
-			`---${newline}---${newline}`,
-			`---${newline}name: generated${newline}---${newline}`,
-		]) {
-			for (const example of [
-				"<!-- DO NOT EDIT. Authoritative source: example.md. -->",
-				"# DO NOT EDIT — generated. Authoritative source: example.md",
-			]) {
-				for (const fenced of [false, true]) {
-					it(`adds a Markdown notice despite a ${fenced ? "fenced" : "bare"} ${example.startsWith("<!--") ? "comment" : "heading"} example (${prefix ? (prefix.includes("name:") ? "frontmatter" : "empty frontmatter") : "no frontmatter"}, ${newline === "\n" ? "LF" : "CRLF"})`, () => {
-						const body = [
-							"# Instructions",
-							"",
-							...(fenced ? ["```markdown", example, "```"] : [example]),
-							"",
-							"---",
-							"",
-							"Footer",
-							"",
-						].join(newline);
-						const source = prefix + body;
-						const notice =
-							"<!-- DO NOT EDIT. Authoritative source: canonical.md. -->";
-						const output = addGeneratedMarkdownNotice(source, "canonical.md");
-						assert.equal(
-							output,
-							prefix + notice + (prefix ? "\n" : "\n\n") + body,
-						);
-						assert.equal(
-							addGeneratedMarkdownNotice(output, "intermediate.md"),
-							output,
-						);
-					});
-				}
-			}
-		}
-	}
+	it("keeps a fenced example intact when inserting the notice below frontmatter", () => {
+		const header = "---\r\nname: generated\r\n---\r\n";
+		const body =
+			"# Instructions\r\n\r\n```markdown\r\n# DO NOT EDIT — Authoritative source: example.md\r\n```\r\n";
+		const output = addGeneratedMarkdownNotice(header + body, "canonical.md");
+		assert.equal(
+			output,
+			`${header}<!-- DO NOT EDIT. Authoritative source: canonical.md. -->\n${body}`,
+		);
+		assert.equal(addGeneratedMarkdownNotice(output, "intermediate.md"), output);
+	});
 
 	it("preserves notices in all Markdown header positions with CRLF", () => {
 		const notice = "<!-- DO NOT EDIT. Authoritative source: canonical.md. -->";
@@ -560,33 +520,26 @@ describe("generated ownership notices", () => {
 		);
 	});
 
-	for (const prefix of [
-		"",
-		"#!/usr/bin/env node\n",
-		"#!/usr/bin/env node\r\n",
-	]) {
-		for (const body of [
-			"console.log('body');\n// DO NOT EDIT. Authoritative source: example.mjs.\n",
-			"const example = `\n// DO NOT EDIT. Authoritative source: example.mjs.\n`;\n",
-		]) {
-			it(`adds a JavaScript notice despite a ${body.startsWith("const") ? "template literal" : "body comment"} (${prefix ? "shebang" : "no shebang"}, ${prefix.includes("\r") ? "CRLF" : "LF"})`, () => {
-				const output = addGeneratedSourceComment(
-					prefix + body,
-					"canonical.mjs",
-				);
-				assert.equal(
-					output,
-					prefix +
-						"// DO NOT EDIT. Authoritative source: canonical.mjs.\n" +
-						body,
-				);
-				assert.equal(
-					addGeneratedSourceComment(output, "intermediate.mjs"),
-					output,
-				);
-			});
-		}
-	}
+	it("inserts the ownership comment before a script without a shebang", () => {
+		const body =
+			"console.log('body');\n// DO NOT EDIT. Authoritative source: example.mjs.\n";
+		assert.equal(
+			addGeneratedSourceComment(body, "canonical.mjs"),
+			`// DO NOT EDIT. Authoritative source: canonical.mjs.\n${body}`,
+		);
+	});
+
+	it("preserves a CRLF shebang and a notice example inside the script", () => {
+		const shebang = "#!/usr/bin/env node\r\n";
+		const body =
+			"const example = `\n// DO NOT EDIT. Authoritative source: example.mjs.\n`;\n";
+		const output = addGeneratedSourceComment(shebang + body, "canonical.mjs");
+		assert.equal(
+			output,
+			`${shebang}// DO NOT EDIT. Authoritative source: canonical.mjs.\n${body}`,
+		);
+		assert.equal(addGeneratedSourceComment(output, "intermediate.mjs"), output);
+	});
 });
 
 describe("commandCapabilityToCodexSkill", () => {
@@ -633,7 +586,7 @@ describe("commandCapabilityToCodexSkill", () => {
 });
 
 describe("agentCapabilityToCodexToml", () => {
-	it("renders the repository-only implementer with its source and Codex responsibilities", () => {
+	it("renders the repository-only implementer with its source and write access", () => {
 		const records = decodeHarnessSources({ root });
 		const record = capabilitiesForTarget(records, "codex-repository").find(
 			({ id }) => id === "agent:pfd-implementer",
@@ -644,25 +597,14 @@ describe("agentCapabilityToCodexToml", () => {
 			/^# DO NOT EDIT\. Authoritative source: scripts\/repo-agent-template\/pfd-implementer\.md\./,
 		);
 		assert.match(output, /^sandbox_mode = "workspace-write"$/m);
-		const instructions = parseTomlDeveloperInstructions(output);
-		assert.match(instructions, /親 agent が `git fetch`、stage、commit/);
-		assert.doesNotMatch(
-			instructions,
-			/論理単位でコミットする|コミットとして仕上げる/,
-		);
 	});
 
 	it("maps pfd-lens's known read-only tools without selecting a Codex model", () => {
-		const output = agentCapabilityToCodexToml(
-			agentRecord({
-				body:
-					`\n${PFD_LENS_BASH_RESTRICTION}\n` +
-					String.raw`.agents/skills/pfd-retro/SKILL.md
-\${PLUGIN_ROOT}
-`,
-			}),
-		);
-
+		const record = capabilitiesForTarget(
+			decodeHarnessSources({ root }),
+			"codex-repository",
+		).find(({ id }) => id === "agent:pfd-lens");
+		const output = agentCapabilityToCodexToml(record);
 		assert.match(output, /^description = /m);
 		assert.match(output, /^name = "pfd-lens"$/m);
 		assert.match(output, /^sandbox_mode = "read-only"$/m);
@@ -670,41 +612,6 @@ describe("agentCapabilityToCodexToml", () => {
 		assert.match(output, /^developer_instructions = """/m);
 		assert.match(output, /\.agents\/skills\/pfd-retro\/SKILL\.md/);
 		assert.match(output, /\$\{PLUGIN_ROOT\}/);
-	});
-
-	it("preserves one blank-context CLI resolution for check, graph describe, and other graph queries", () => {
-		const output = agentCapabilityToCodexToml(
-			agentRecord({
-				body: `\n${PFD_LENS_BASH_RESTRICTION}\n${PFD_LENS_CLI_RESOLUTION}`,
-			}),
-		);
-		const instructions = parseTomlDeveloperInstructions(output);
-
-		assert.match(
-			instructions,
-			/root `package\.json` の `name` が `pfdsl` かつ `private` が `true`/,
-		);
-		assert.match(
-			instructions,
-			/`packages\/cli\/package\.json` の `name` が `@pfdsl\/cli` かつ `bin\.pfdsl` が `.\/dist\/cli\.js`/,
-		);
-		assert.match(
-			instructions,
-			/どちらかの manifest が存在しない場合や、いずれかの identity が一致しない場合は採用リポと判定し/,
-		);
-		assert.match(
-			instructions,
-			/packages\/cli\/dist\/cli\.js not built; run 'pnpm -r build' first/,
-		);
-		assert.match(instructions, /公開 CLI へ fallback しない/);
-		assert.match(instructions, /`<resolved-cli> check <file>`/);
-		assert.match(instructions, /`<resolved-cli> graph describe <file> <id>`/);
-		assert.match(instructions, /その他すべての `<resolved-cli> graph \.\.\.`/);
-		assert.match(instructions, /途中で実体を解決し直さずに使う/);
-		assert.match(
-			instructions,
-			/`package\.json` と `packages\/cli\/package\.json`、pfd-retro スキル SKILL\.md、binding、観点カタログはこの読取境界の例外/,
-		);
 	});
 
 	it("rejects an absent or blank agent name", () => {

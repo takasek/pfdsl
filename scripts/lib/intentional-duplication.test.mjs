@@ -22,15 +22,6 @@ describe("DISTRIBUTED_AGENTS: the bundled list and .claude/agents/", () => {
 		assert.deepEqual(accounted, onDisk);
 	});
 
-	it("bundles only agents that exist", () => {
-		for (const file of DISTRIBUTED_AGENTS) {
-			assert.ok(
-				onDisk.includes(file),
-				`${file} is bundled but not in .claude/agents/`,
-			);
-		}
-	});
-
 	it("gives a reason for each exclusion, so 'not bundled' is a decision and not an oversight", () => {
 		for (const [file, reason] of Object.entries(AGENT_EXCLUSIONS)) {
 			assert.ok(reason.length > 0, `${file} is excluded without a reason`);

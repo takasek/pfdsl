@@ -173,8 +173,14 @@ describe("registered document link provider", () => {
 		]);
 	});
 
-	it("keeps URI-special characters in a quoted local filename", async () => {
-		const links = await provide("docs/design, #100%.md");
+	it("links the full multiline YAML spelling of a filename containing URI-special characters", async () => {
+		const links = await provide("docs/design,\n      #100%.md");
+		expect(links[0]?.range).toMatchObject({
+			startLine: 4,
+			startCharacter: '    location: "'.length,
+			endLine: 5,
+			endCharacter: "      #100%.md".length,
+		});
 		expect(links[0]?.target?.toString()).toBe(
 			"file:///repo/docs/design,%20%23100%25.md",
 		);

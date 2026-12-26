@@ -1,6 +1,6 @@
 # ADR-0050: agent 操作の保護を減らし、検査と統合の層へ分担する
 
-- Status: Accepted
+- Status: Accepted（実害と費用の提示を検査・判定の追加へ広げた範囲は ADR-0054 が改訂）
 - Date: 2026-10-23
 - Supersedes: ADR-0046、ADR-0047。ADR-0044 の repo policy・harness の隔離前提・委譲先拒否・関連する移行方針と GitHub の責務は部分的に置き換え、Git 層の pre-commit・共有 shim・setup は維持する。
 - 判断記録: [#1499 の採用決定](https://github.com/takasek/pfdsl/issues/1499#issuecomment-6359810314)、[P1 と deny 撤回](https://github.com/takasek/pfdsl/pull/1529)。

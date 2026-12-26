@@ -3,7 +3,7 @@
 この記録は採用判断のための内部資料であり、運用の切替宣言ではない。
 第2段階の担当者が過去の試験証拠と現行生成器を参照し、実環境の未確認点を埋めてからconsumerの契約を確定するために使う。
 初回の調査基準は `8b16e2a3f4620bde95cb8e1045806cc0f130214c`、GitHub状態の確認日は2026-10-24（JST）。
-追加した実Wiki試験の確認日は2026-10-26（JST）であり、その固定版と結果は後段に記す。
+実 Wiki での参照解決の採用版と証拠は、末尾の[2026-12-11 の受入記録](#参照付き原稿の実-wiki-受入2026-12-11)に記す。
 第2段階の参照先とstatusの説明は、2026-10-25の #1519・#1542 の決定とroadmap計画に合わせて更新した。試作の観測結果は当時のものとして保持する。
 対象は [#1519](https://github.com/takasek/pfdsl/issues/1519)、接続先の契約は [#1497](https://github.com/takasek/pfdsl/issues/1497) と [ADR-0048](adr/0048-responsibility-boundary-by-pfd-semantics.md)。
 
@@ -164,10 +164,10 @@ rollbackでは更新を停止し、最終Wiki版を取得・検証して本体�
 
 | consumer | 切替案と残る検証 |
 | --- | --- |
-| `audit-issues-flow` / `roadmap-registration` | #1497の共通location契約に取得snapshotを渡す。本体PRへの登録待ちだけを補うadvisoryは再評価 |
-| `cycle-status*` | 選択・ready・wip更新を同じ取得版へ接続。現在のローカル更新コマンド生成を置換 |
-| `gate-check*` | 本体Gitの前後diffから状態更新を推測する検査を、Wiki版と完了根拠へ変更 |
-| `release-runner` | 公開後のroadmap同期PR案内を新しい正本への更新案内に変更 |
+| `audit-issues-flow` / `roadmap-registration` | auditは `--roadmap <snapshot>`、registrationは `--source-config <json>` で固定版を読む。本体PRへの登録待ちだけを補うadvisoryの再評価は切替担当が行う |
+| `cycle-status*` | `--source-config <json>` で選択・ready・issue対応・neighborsを同じ取得版へ接続する。外部版ではローカルwip編集コマンドを出さず、検証付きWiki更新入口を案内する |
+| `gate-check*` | `--source-config <json>` で固定版と参照contextを検証する。外部版のdone・開始時点の証拠契約は未定義のため完了判定を失敗させる。本体Gitの状態履歴では代替しない |
+| `release-runner` | `release.mjs cli publish --source-config <json>` の候補抽出・tag照合は同じ固定版を使い、公開後は検証付きWiki更新入口と担当者の受入証拠確認を案内する |
 | `roadmap-publish-guard` | ローカルEdit hookはWikiに効かない。更新経路側の検証へ移すか廃止 |
 | `pfdsl-sweep-completed-chains.yml` | 切替時に旧正本への自動PRを停止。Wiki上の自動削除は初期範囲に含めない |
 | workflow / pipelineのroadmap入力、`render_previews` | 正本の所在と取得snapshotへの入力を明示。旧ファイルを読ませない |
@@ -177,7 +177,20 @@ rollbackでは更新を停止し、最終Wiki版を取得・検証して本体�
 main実装が必要な成果物はmerge後、公開物が必要なら公開後、検収が必要なら検収記録後に更新する。
 Issue closeはdoneの根拠にも契機にもしない。
 merge済み実装とWiki上のwipの差を検出する監査は、第2段階の受入条件として残す。
-#1519全体の受入条件は未達であり、roadmapでは準備成果物 `wiki_roadmap_ready_for_cutover` をwip、切替出力 `wiki_roadmap_integration` をtodoとする。切替は準備の完了と、#1542の参照先解決実装がWiki運用の採用版に含まれることを待つ。
+#1519全体の受入条件は未達であり、roadmapでは準備成果物 `wiki_roadmap_ready_for_cutover` をwip、切替出力 `wiki_roadmap_integration` をtodoとする。参照先解決の採用版は2026-12-11に検証を終え、切替は残る準備の完了を待つ。
+
+これらの `--source-config` は明示した試験入力だけを選び、`.pfdsl/config.json` や正本の宣言を変更しない。
+設定は生成・更新入口と同じ `roadmapSource` / `localSources` のJSONを使い、一つの実行中は取得済みsnapshotを共有して終了時に破棄する。
+記録したsource・固定revisionとinput keyが検査対象の識別子であり、一時パスを再実行用の正本として扱わない。
+cycleが案内する次のgate実行は設定から改めて取得し、その時点の固定版を報告する。
+gateの `--in-progress` は指定artifactが取得版でwipまたはwaitingであることだけを確認し、開始時点の検査は未検証のSKIPと明記する。
+完了判定に必要なcriteria・Wiki固定版・merge/publication/acceptance記録の対応と、開始時点・wip遷移を結ぶ証拠形式は、切替担当メンテナが確定して実装・受入を行う。
+現行の外部完了gateのFAILを無効化しただけでは切替条件を満たさない。
+
+実切替を担当するメンテナは、旧ファイルの撤去と同時に `.pfdsl/config.json` の `sweepCompletedChains.enabled` をfalseへ変更し、旧roadmap用の `roadmap-publish-guard` のhook登録を外す。
+この準備実装では現在の正本に必要なsweepとhookの設定を維持する。
+ローカルEdit hookはWiki公開を検査した証拠にはならず、Wiki更新入口の検証と受入記録がその境界を担う。
+`retro-reminder-check` / `managed-issue-reminder`、workflow / pipeline / previewの入力配線、merge済み実装とWikiのwip差の監査は切替担当の残る受入対象である。
 
 ## 分離構成のindex・SVG自動生成
 
@@ -273,12 +286,55 @@ ActionsのGITHUB_TOKENをcontents: writeで利用する提案であり、このP
 権限不足ならジョブを失敗として止め、認証方式を無断で追加しない。
 Gitで更新する場合の発火も未確認のため、手動実行を併設する。
 
-現在のCLIは #1542 の参照先解決をまだ実装していない。
+参照解決の準備入口は `scripts/lib/roadmap-source.mjs` の `acquireRoadmapSource` である。
+明示したローカルGit checkoutから原文・モデル基準版・成果物参照版を固定し、CLIへ同じ `--reference-context` を渡す。
+取得側はfetchや元checkoutの更新を行わず、未commitの編集内容も採用しない。
+Gitのblobを直接読み出すため、`export-ignore`・`export-subst`・checkoutの改行設定で検証内容は変わらない。
+内部symlinkは集合内を確認してから通常ファイルの後に配置し、外向きsymlink・循環link・未取得のsubmoduleは取得失敗として止める。
+
+`--source-config <json>` は正本切替前の明示的な試験設定であり、`.pfdsl/config.json` の採用設定を変更しない。
+次はWiki原文と本体repoの基準版を分ける設定例である。
+`source` の識別子はモデルの `baseRef` / `ref` と完全一致させ、checkoutは呼出し側が先に取得する。
+
+```json
+{
+  "roadmapSource": {
+    "adapter": "local-git",
+    "source": "https://github.com/takasek/pfdsl.wiki.git",
+    "revision": "<fixed-wiki-commit>",
+    "documentId": "roadmap.pfdsl",
+    "companionId": "roadmap.md",
+    "logicalPath": ".pfdsl/roadmap.pfdsl",
+    "basis": {
+      "source": "https://github.com/takasek/pfdsl.git",
+      "revision": "<fixed-body-commit>"
+    }
+  },
+  "localSources": {
+    "https://github.com/takasek/pfdsl.wiki.git": "/absolute/path/to/wiki",
+    "https://github.com/takasek/pfdsl.git": "/absolute/path/to/repository"
+  }
+}
+```
+
+```bash
+node scripts/wiki-roadmap-generate.mjs --wiki /absolute/path/to/wiki --repository takasek/pfdsl --expected-revision <fixed-wiki-commit> --source-config /absolute/path/to/source.json
+```
+
+生成器は `--wiki` の現在HEADを原文版として固定し、`--expected-revision` があれば一致を要求する。
+生成器と編集公開コマンドは、その原文版と作業checkoutで設定のWiki取得先を置き換える。
+編集公開では検証用cloneに作った原稿commitが原文版になる。
+通常の取得readerは設定の `revision` を選択する。
+設定省略時の既存trialはWiki自身を基準版とする従来のファイル配置を維持し、未登録の明示参照を手元の同名ファイルで代用しない。
+
 coreの依存closureを使い、entry・extends・subflowの実際の読み込み対象を拡張子に依存せず調べる。
-そのいずれかにbaseRefまたはartifact.refがある場合は、無視して成功扱いにせず生成を拒否する。
-依存文書がWiki snapshotの外へ出る場合も生成を拒否する。
-この制限を外し、本体repoのartifact参照を同一の採用実装で解決・検証することが切替前の残件である。
-既存consumerとpipelineの正本入力は変更せず、準備はwip、切替はtodoを維持する。
+外部保存モデルの子文書は明示したモデル基準版から読み、親の成果物参照版を代用しない。
+参照版の固定後に再生成キーを計算し、Wiki原文が同じでも本体repoの参照branchが進めば再検証する。
+原文Wikiの生成物だけを追加したcommitは原文treeが同じなので再生成しない。
+receiptには原文の取得元・固定版・文書識別子・論理位置、各子文書と成果物の参照先・固定版・確認結果を残し、一時ディレクトリのパスは保存しない。
+URLとglobは確認済みの存在証拠にせず、それぞれのskip結果を残す。
+未知の取得元・版・欠落した基準文脈・対象パス欠落・取得失敗は生成を失敗させ、前回のindexとSVGを保持する。
+実Wikiでの本体repo参照の受入と正本切替は別工程であり、このローカル取得・検証入口の追加だけでは完了しない。
 
 ## マージ後の実環境受入（2026-10-26）
 
@@ -317,3 +373,71 @@ statusとグラフ構造、companion、本体repoの正本は変更していな�
 SVG hashは `b19d84acb11be4da9862f36d12de9e4bf241ae7182952ea63b974611bc58ef9d` で、事前にsource・metadata・描画を確認したSVGとbyte一致した。
 ブラウザでもRoadmap publishing trialの見出し、Trial resultの図、原稿版の表示、画像の読込完了と自然寸法413×121を確認した。
 これはこの版の公開コマンドを使う経路の受入であり、任意のGit pushの自動配送や、本体repoの成果物の参照解決・正本切替の受入ではない。
+
+## 参照付き試験の Actions 準備（2026-11-18）
+
+共有 roadmap の保存先は Wiki 方針を維持する。
+Issue artifacts は、複雑な一つの Issue の内部依存を任意に示す別機能として [#1610](https://github.com/takasek/pfdsl/issues/1610) に分け、Wiki 切替の前提にはしない。
+今回の範囲は、参照先解決の採用版を検証する前に必要な workflow の接続である。
+全体正本は引き続き本体 repo にある。
+
+`wiki-roadmap-generate.yml` は workflow 実行の `github.sha` を checkout し、過去の固定版も取得するため `fetch-depth: 0` を指定する。
+Wiki を clone した後、その HEAD を一度固定し、同じ版を取得設定・モデルの basis・`--expected-revision` に渡す。
+実装の固定 commit と Wiki の入力 commit は run のログで確認する。
+実装 checkout の版と、参照先として使う本体 checkout の版を区別し、既存図を再利用する場合は receipt の入力版と今回取得した Wiki 版も分けて表示する。
+workflow は `scripts/wiki-roadmap-run.mjs` を1回呼ぶ。
+この通常の Node スクリプトが clone・入力版固定・参照設定・検証／生成・必要な場合の通常 push を行い、既存の生成器と公開処理を再利用する。
+参照設定は同じプロセス内で渡し、一時 JSON の受渡しや YAML 内への JavaScript の埋込みは行わない。
+ローカルパスを含む設定は Wiki へ公開せず、生成 receipt は既存の処理でローカルパスを除いた参照先・固定版と各 location の結果を保持する。
+`--publish` を省略すると新しい clone へ生成するところまでで止まり、公開しない。
+
+登録する source は対象 repo の次の2つだけである。
+
+- `https://github.com/<owner>/<repo>.wiki.git`: Wiki の clone。
+- `https://github.com/<owner>/<repo>.git`: workflow が取得した本体 checkout。
+
+原稿の `baseRef.source` / `ref.source` はこの文字列と完全一致させる。
+初期の参照試験では、本体 checkout の履歴にある完全な commit SHA を `revision` に指定する。
+未登録の source や取得できない版を、別のローカルファイルや最新 main で代替しない。
+Wiki は既存の編集／公開コマンドで更新できるが、手元から参照付き原稿を公開する場合も、同じ2取得元と固定 Wiki basis を持つ `--source-config` を用意する。
+この設定の導入は、原稿の公開や正本切替を自動的に行うものではない。
+
+旧原稿の解決基準を保つため、logicalPath は `roadmap.pfdsl`、basis は Wiki の固定版である。
+`extends` / `subflow` と、artifact の明示参照先は分ける。
+本体を指す `baseRef` / `ref` を追加しても、Wiki 内の preset を本体側へ探しに行かない。
+本体をモデルの basis とする設定や、全体 roadmap の採用設定は、別の明示した切替準備として扱う。
+
+ローカルの回帰試験は workflow と同じ `wiki-roadmap-run.mjs` の入口を実行する。
+Git の通信だけを fixture 内の bare remote へ向け、clone・取得版固定・設定・実 CLI による検証／描画・生成物 commit・通常 push までを通して次を確認する。
+
+- 同じ本体ファイルに対し、モデル既定と artifact 上書きが異なる固定 commit を選び、参照検査の記録へそれぞれの版が残る。
+- 未登録 source、未取得 commit、不正 PFD では生成が失敗し、直前の index と SVG の bytes を保持する。
+- 明示参照先のない旧原稿は Wiki にだけ存在する preset を使える。生成物の公開後に新しい clone から再実行すると `unchanged` となり、remote の版も変わらない。
+
+これらはローカルの Actions 設定／Git／CLI 接続試験であり、この変更を使った実 Actions や実 Wiki の受入結果ではない。
+実 Wiki は `dfccf24ff8877841c992587bd96086dd86c9d640` の試験原稿を読取確認しただけで、参照宣言の追加や公開は行っていない。
+採用候補の参照解決実装は本体 commit `8f9ba65d99d43a016c86921b8eed52bb70969e0a` に含まれるが、採用版の完成は、この接続が反映された版で実 Wiki のモデル既定・個別上書きを検証した後に判断する。
+この試験準備を終えた11月18日時点では、`artifact_reference_adoption_version` と `wiki_roadmap_ready_for_cutover` は wip、`wiki_roadmap_integration` は todo だった。
+
+## 参照付き原稿の実 Wiki 受入（2026-12-11）
+
+Wiki 運用で受け入れた版は本体 commit `7e1a865ec646498ac965fffa8b25cd4074f668bf` である。
+配布形態は、GitHub Actions が実行対象の本体 commit を checkout し、その場でビルドした CLI を `scripts/wiki-roadmap-run.mjs` から使う方式である。[この版の workflow](https://github.com/takasek/pfdsl/blob/7e1a865ec646498ac965fffa8b25cd4074f668bf/.github/workflows/wiki-roadmap-generate.yml)
+
+試験用 `roadmap.pfdsl` のみを Git で push すると、今回の [Actions 実行](https://github.com/takasek/pfdsl/actions/runs/48599452542) が `gollum` で起動した。
+実行ログの取得版と生成器の入力版はどちらも Wiki 原稿 `7ca470ed63389d2454c606c584316ac52c7b58e3` で、生成器は `published` を返した。
+Wiki を別途取得し、[生成版の index](https://github.com/takasek/pfdsl/wiki/roadmap.index/8528651b8b71afb67b0e2412be206ed3acd0a3ac) に埋め込まれた `referenceChecks` で、本体リポに対する次の結果を確認した。
+
+| artifact | 参照の指定 | 解決した本体 commit | その版に存在したパス |
+| --- | --- | --- | --- |
+| `request` | モデル既定の `baseRef` | `0cc64c943c56754d5df447256c3208bbcc23813e` | `docs/adr/0001-v0.0.2.md` |
+| `result` | artifact 個別の `ref` | `385033c78984837c3b6bf5fc21250d4457313a4b` | `docs/spec/v0.0.2-unadopted-review-comments.md` |
+
+2件とも指定の commit で `exists` を返した。これは同一文書の改名前後であり、各パスはもう一方の版には存在しない。
+原稿・companion・SVG の SHA-256 は index の記録と一致した。公開ページの画像 URL は当初旧版を返し、公開から約5分後の 02:04:38 JST に生成版の SVG と同じ SHA-256（`cb8b1469659e1e785efd8b067131f0b2a74cb3447117f695f7f222006590d10a`）を確認した。
+
+解決失敗については、同じ採用版の [workflow 回帰試験](https://github.com/takasek/pfdsl/blob/7e1a865ec646498ac965fffa8b25cd4074f668bf/scripts/wiki-roadmap-workflow.test.mjs) をローカルで実行し、9件すべてが通った。未登録の取得元と取得できない commit の各ケースでは、生成器が失敗理由を返し、試験用 Git remote の直前の index と SVG の内容を保持した。今回の実 Wiki で確認したのは、上表の2件が成功する経路である。
+
+この結果で `artifact_reference_adoption_version` の criteria を満たした。
+共有 roadmap の正本は本体 repo にある。`wiki_roadmap_ready_for_cutover` は wip で、consumer の移行、開始・完了の証拠と更新経路、編集権限の確認が残る。`switch_wiki_roadmap_source` はこれらの準備の完了を待つ。
+共有 done・開始時点の証拠契約、残る consumer の移行、全体正本切替は未完了である。

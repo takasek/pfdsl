@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -267,6 +268,87 @@ test("publish accepts only SVG artifacts for unchanged selected PFD sources", ()
 	}
 });
 
+test("publish rejects SVGs rendered before a preset change but not before an unrelated change", () => {
+	for (const [changed, accepted] of [
+		[".pfdsl/preset.yaml", false],
+		[".pfdsl/nested/preset.yml", false],
+		[".pfdsl/flow.pfdsl", false],
+		["README.md", true],
+	]) {
+		const root = mkdtempSync(join(tmpdir(), "pfdsl-publish-preset-test-"));
+		try {
+			const git = (args) => {
+				const result = spawnSync(
+					"git",
+					[
+						"-c",
+						"user.name=Test",
+						"-c",
+						"user.email=test@example.com",
+						...args,
+					],
+					{ cwd: root, encoding: "utf8" },
+				);
+				assert.equal(result.status, 0, result.stderr);
+				return result.stdout.trim();
+			};
+			mkdirSync(join(root, ".pfdsl/nested"), { recursive: true });
+			mkdirSync(join(root, "rendered-svg/.pfdsl"), { recursive: true });
+			writeFileSync(
+				join(root, ".pfdsl/flow.pfdsl"),
+				"---\nextends: ./preset.yaml\n---\nartifact flow\n",
+			);
+			writeFileSync(join(root, ".pfdsl/preset.yaml"), "fill: blue\n");
+			writeFileSync(join(root, ".pfdsl/nested/preset.yml"), "fill: blue\n");
+			writeFileSync(join(root, "README.md"), "Readme\n");
+			git(["init", "-q", "-b", "main"]);
+			git(["add", "."]);
+			git(["commit", "-qm", "source"]);
+			const sourceSha = git(["rev-parse", "HEAD"]);
+			writeFileSync(
+				join(root, "rendered-svg/.pfdsl/flow.svg"),
+				"<svg>blue</svg>\n",
+			);
+			writeFileSync(join(root, changed), "fill: green\n");
+			git(["add", changed]);
+			git(["commit", "-qm", `change ${changed}`]);
+			const outputPath = join(root, "github-output");
+			writeFileSync(outputPath, "");
+			const result = spawnSync(
+				"bash",
+				["-e", "-o", "pipefail", "-c", prepareStep.run],
+				{
+					cwd: root,
+					encoding: "utf8",
+					env: {
+						...process.env,
+						FILE_PATTERNS: ".pfdsl/**/*.pfdsl",
+						PRESET_PATTERNS: prepareStep.env.PRESET_PATTERNS,
+						GITHUB_OUTPUT: outputPath,
+						GITHUB_WORKSPACE: root,
+						RUNNER_TEMP: root,
+						SOURCE_SHA: sourceSha,
+					},
+				},
+			);
+			if (accepted) {
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(
+					readFileSync(join(root, ".pfdsl/flow.svg"), "utf8"),
+					"<svg>blue</svg>\n",
+				);
+			} else {
+				assert.equal(result.status, 1, changed);
+				assert.match(result.stderr, /PFD files changed during rendering/);
+				assert.equal(readFileSync(outputPath, "utf8"), "");
+				assert.equal(existsSync(join(root, ".pfdsl/flow.svg")), false);
+			}
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	}
+});
+
 test("direct push catches up with an unrelated branch update", () => {
 	const root = mkdtempSync(join(tmpdir(), "pfdsl-push-svg-test-"));
 	try {
@@ -350,6 +432,7 @@ test("direct push catches up with an unrelated branch update", () => {
 					PATH: `${binDir}:${process.env.PATH}`,
 					APP_SLUG: "test-app",
 					FILE_PATTERNS: ".pfdsl/**/*.pfdsl",
+					PRESET_PATTERNS: pushStep.env.PRESET_PATTERNS,
 					GITHUB_WORKSPACE: publisher,
 					GH_TOKEN: "test-token",
 					RUNNER_TEMP: publisher,
@@ -374,6 +457,34 @@ test("direct push catches up with an unrelated branch update", () => {
 			"<svg>flow</svg>",
 		);
 		git(other, ["pull", "-q", "--ff-only", "origin", "main"]);
+		writeFileSync(join(other, ".pfdsl/preset.yaml"), "fill: green\n");
+		git(other, ["add", ".pfdsl/preset.yaml"]);
+		git(other, [
+			"-c",
+			"user.name=Test",
+			"-c",
+			"user.email=test@example.com",
+			"commit",
+			"-qm",
+			"changed preset",
+		]);
+		git(other, ["push", "-q", "origin", "main"]);
+		const stalePreset = push();
+		assert.equal(stalePreset.status, 1);
+		assert.match(stalePreset.stderr, /PFD files changed during rendering/);
+		git(other, ["rm", "-q", ".pfdsl/preset.yaml"]);
+		git(other, [
+			"-c",
+			"user.name=Test",
+			"-c",
+			"user.email=test@example.com",
+			"commit",
+			"-qm",
+			"restore preset",
+		]);
+		git(other, ["push", "-q", "origin", "main"]);
+		const restored = push();
+		assert.equal(restored.status, 0, restored.stderr);
 		writeFileSync(join(other, ".pfdsl/flow.pfdsl"), "artifact changed\n");
 		git(other, ["add", ".pfdsl/flow.pfdsl"]);
 		git(other, [

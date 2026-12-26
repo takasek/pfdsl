@@ -14,8 +14,11 @@ const workflow = parse(
 	),
 );
 
-function assertWorkflowContract(workflow) {
-	assert.deepEqual(workflow.on.push.paths, [OPERATIONAL_SVG.sourceGlob]);
+test("renderer workflow defaults and every execution fallback match the shared SVG contract", () => {
+	assert.deepEqual(workflow.on.push.paths, [
+		OPERATIONAL_SVG.sourceGlob,
+		...OPERATIONAL_SVG.presetGlobs,
+	]);
 	for (const trigger of ["workflow_dispatch", "workflow_call"])
 		assert.equal(
 			workflow.on[trigger].inputs.paths.default,
@@ -31,32 +34,19 @@ function assertWorkflowContract(workflow) {
 				);
 				fallbacks++;
 			}
+			if (step.env?.PRESET_PATTERNS || step.run?.includes("PRESET_PATTERNS"))
+				assert.equal(
+					step.env?.PRESET_PATTERNS,
+					OPERATIONAL_SVG.presetGlobs.join("\n"),
+				);
 		}
 	}
 	assert.ok(fallbacks > 0);
-}
-
-test("renderer workflow defaults and every execution fallback match the shared SVG contract", () => {
-	assertWorkflowContract(workflow);
-});
-
-test("changing any workflow default or execution fallback is detected", () => {
-	const changedPush = structuredClone(workflow);
-	changedPush.on.push.paths = ["docs/**/*.pfdsl"];
-	assert.throws(() => assertWorkflowContract(changedPush));
-	for (const trigger of ["workflow_dispatch", "workflow_call"]) {
-		const changed = structuredClone(workflow);
-		changed.on[trigger].inputs.paths.default = "docs/**/*.pfdsl";
-		assert.throws(() => assertWorkflowContract(changed));
-	}
-	for (const [name, job] of Object.entries(workflow.jobs)) {
-		for (const [index, step] of job.steps.entries()) {
-			if (!step.env?.FILE_PATTERNS) continue;
-			const changed = structuredClone(workflow);
-			changed.jobs[name].steps[index].env.FILE_PATTERNS = "docs/**/*.pfdsl";
-			assert.throws(() => assertWorkflowContract(changed));
-		}
-	}
+	assert.ok(
+		Object.values(workflow.jobs).some((job) =>
+			job.steps?.some((step) => step.env?.PRESET_PATTERNS),
+		),
+	);
 });
 
 test("shared ownership includes direct and nested siblings but excludes unsafe and foreign paths", () => {

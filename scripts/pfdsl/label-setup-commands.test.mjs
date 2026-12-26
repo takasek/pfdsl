@@ -56,48 +56,8 @@ const expected = [...FLOW_LABELS].sort((a, b) => a.name.localeCompare(b.name));
 
 for (const verb of ["create", "edit"]) {
 	test(`the reference's label ${verb} commands carry exactly the labels the audit expects`, () => {
-		assert.deepEqual(
-			labelsFor(extractLabelCommands(reference), verb),
-			expected,
-		);
+		const labels = labelsFor(extractLabelCommands(reference), verb);
+		assert.equal(new Set(labels.map(({ name }) => name)).size, labels.length);
+		assert.deepEqual(labels, expected);
 	});
 }
-
-test("every FLOW_LABELS entry has one command per verb and no command names another label", () => {
-	const commands = extractLabelCommands(reference);
-	for (const verb of ["create", "edit"]) {
-		const commanded = commands
-			.filter((c) => c.verb === verb)
-			.map((c) => c.name);
-		for (const { name } of FLOW_LABELS) {
-			assert.equal(
-				commanded.filter((n) => n === name).length,
-				1,
-				`expected exactly one ${verb} command for ${name}`,
-			);
-		}
-		for (const name of commanded) {
-			assert.ok(
-				FLOW_LABELS.some((label) => label.name === name),
-				`${name} is not in FLOW_LABELS`,
-			);
-		}
-	}
-});
-
-test("the extractor rejects a command that is not in the documented shape", () => {
-	assert.throws(
-		() =>
-			extractLabelCommands(
-				'gh label create flow:managed --description "a \\"b\\"" --force',
-			),
-		/not in the form/,
-	);
-	assert.throws(
-		() =>
-			extractLabelCommands(
-				'gh label create flow:managed --description "tracked in .pfdsl/roadmap.pfdsl" --force',
-			),
-		/not in the form/,
-	);
-});

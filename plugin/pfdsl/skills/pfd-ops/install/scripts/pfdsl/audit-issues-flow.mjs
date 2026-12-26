@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Audits sync between GitHub issues and .pfdsl/roadmap.pfdsl.
-// Usage: node scripts/pfdsl/audit-issues-flow.mjs [--enforce-issue <n> ...]
+// Usage: node scripts/pfdsl/audit-issues-flow.mjs [--roadmap <snapshot>] [--enforce-issue <n> ...]
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { requireGitHubIssues } from "./lib/github-issues-config.mjs";
 import {
 	createGitHubOps,
 	GITHUB_UNAVAILABLE_EXIT_CODE,
@@ -19,17 +20,16 @@ import {
 	parseIssueProcesses,
 	partitionFindings,
 } from "./lib/issues-flow-audit.mjs";
-import { parseDocument } from "./lib/yaml-require.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "../..");
-const githubOps = createGitHubOps({ cwd: root });
 
 // Every finding for an issue named here fails the audit.
 // Once any issue is named, the findings for all other issues only advise.
 // Label findings are not about an issue, so they keep their own severity.
 /** @type {number[]} */
 let enforcedIssues = [];
+let roadmapFile = resolve(root, ".pfdsl/roadmap.pfdsl");
 // node:util rather than a shared helper because this file is mirrored into
 // .claude/skills/pfd-ops/install/ and runs in adopting repos, which have no
 // scripts/lib/. Strict parsing keeps removed mutation modes rejected.
@@ -38,10 +38,12 @@ try {
 		args: process.argv.slice(2),
 		options: {
 			"enforce-issue": { type: "string", multiple: true },
+			roadmap: { type: "string" },
 		},
 		strict: true,
 		allowPositionals: false,
 	});
+	if (values.roadmap !== undefined) roadmapFile = resolve(values.roadmap);
 	enforcedIssues = (values["enforce-issue"] ?? []).map((value) => {
 		const n = Number(value);
 		if (!Number.isSafeInteger(n) || n <= 0) {
@@ -56,9 +58,14 @@ try {
 	process.exit(1);
 }
 
+requireGitHubIssues(root, "audit-issues-flow");
+const githubOps = createGitHubOps({ cwd: root });
+// An unadopted repository need not have the YAML dependency installed.
+const { parseDocument } = await import("./lib/yaml-require.mjs");
+
 // --- Read and split roadmap.pfdsl ---
 
-const raw = readFileSync(resolve(root, ".pfdsl/roadmap.pfdsl"), "utf-8");
+const raw = readFileSync(roadmapFile, "utf-8");
 
 // File starts with "---\n"; frontmatter ends at the next line where trimEnd()==="---"
 const lines = raw.split("\n");

@@ -13,6 +13,28 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkMutation } from "./mutation-check.mjs";
 
+function git(cwd, ...args) {
+	const run = spawnSync("git", args, { cwd, encoding: "utf8" });
+	assert.equal(run.status, 0, run.stderr);
+}
+
+function commitAll(cwd) {
+	if (!existsSync(join(cwd, ".git"))) git(cwd, "init", "-q");
+	git(cwd, "add", "-A");
+	git(
+		cwd,
+		"-c",
+		"user.name=t",
+		"-c",
+		"user.email=t@example.com",
+		"commit",
+		"-q",
+		"--allow-empty",
+		"-m",
+		"fixture",
+	);
+}
+
 function fixture(
 	t,
 	{
@@ -28,7 +50,7 @@ function fixture(
 		join(cwd, "contract.test.mjs"),
 		`
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { describe, it } from 'node:test';
 const value = readFileSync('value.txt', 'utf8').trim();
 describe('contract', () => {
@@ -37,6 +59,7 @@ describe('contract', () => {
 });
 `,
 	);
+	commitAll(cwd);
 	return {
 		cwd,
 		config: {
@@ -55,6 +78,7 @@ describe('contract', () => {
 async function verify(t, options, change = () => {}) {
 	const { cwd, config } = fixture(t, options);
 	change(config, cwd);
+	commitAll(cwd);
 	const original = readFileSync(join(cwd, "value.txt"));
 	const result = await checkMutation(config, { cwd });
 	assert.deepEqual(
@@ -66,7 +90,7 @@ async function verify(t, options, change = () => {}) {
 }
 
 test("A: only the named test fails and restoration is green", async (t) => {
-	const { result, cwd } = await verify(t, {
+	const { result } = await verify(t, {
 		extra: "it('unaffected', () => assert.ok(true));",
 	});
 	assert.equal(result.status, "detected");
@@ -78,7 +102,6 @@ test("A: only the named test fails and restoration is green", async (t) => {
 		result.mutated.failures.map((f) => f.name),
 		[["contract", "detects bad value"]],
 	);
-	assert.equal(existsSync(join(cwd, "value.txt.mutation-check-backup")), false);
 });
 
 test("B: an unrelated baseline failure cannot count as mutation detection", async (t) => {
@@ -164,29 +187,6 @@ if (value === 'good') assert.equal(existsSync('marker'), false);
 	assert.equal(result.restored.exitCode, 1);
 });
 
-test("a timed out mutated test restores the file and reports an error", async (t) => {
-	const { result } = await verify(
-		t,
-		{ assertion: "if (value === 'bad') { while (true) {} }" },
-		(config) => {
-			config.timeoutMs = 1000;
-		},
-	);
-	assert.equal(result.status, "error");
-	assert.equal(result.restored.exitCode, 0);
-});
-
-test("existing recovery data is never overwritten", async (t) => {
-	const { result, cwd } = await verify(t, {}, (_, dir) => {
-		writeFileSync(join(dir, "value.txt.mutation-check-backup"), "other run");
-	});
-	assert.equal(result.status, "error");
-	assert.equal(
-		readFileSync(join(cwd, "value.txt.mutation-check-backup"), "utf8"),
-		"other run",
-	);
-});
-
 test("CLI emits JSON and the same distinct exit code", async (t) => {
 	const { cwd, config } = fixture(t);
 	config.expected.name = ["missing"];
@@ -239,18 +239,33 @@ test("dropping another test under mutation does not satisfy only-the-expected-te
 	assert.match(result.reason, /identities/);
 });
 
-test("an independent target edit is preserved with recovery bytes", async (t) => {
+test("an independent target edit during the run is kept, not overwritten", async (t) => {
 	const { cwd, config } = fixture(t, {
 		extra:
 			"it('edits file', () => { if (value === 'bad') writeFileSync('value.txt', 'independent edit'); });",
 	});
 	const result = await checkMutation(config, { cwd });
 	assert.equal(result.status, "error");
+	assert.match(result.reason, /changed independently.*git diff -- /);
 	assert.equal(
 		readFileSync(join(cwd, "value.txt"), "utf8"),
 		"independent edit",
 	);
-	assert.equal(readFileSync(result.backup, "utf8"), "good\r\n");
+});
+
+test("an edit saved during the restored run is kept and not sent to git checkout", async (t) => {
+	const { cwd, config } = fixture(t, {
+		extra:
+			"it('edits after the mutated run', () => { if (value === 'bad') writeFileSync('mutated-seen', ''); else if (existsSync('mutated-seen')) writeFileSync('value.txt', 'independent edit'); });",
+	});
+	const result = await checkMutation(config, { cwd });
+	assert.equal(result.status, "error");
+	assert.match(result.reason, /git diff -- /);
+	assert.doesNotMatch(result.reason, /checkout/);
+	assert.equal(
+		readFileSync(join(cwd, "value.txt"), "utf8"),
+		"independent edit",
+	);
 });
 
 test("replacement dollar sequences are literal text", async (t) => {
@@ -267,42 +282,76 @@ test("a suite with no tests cannot identify an executed expected test", async (t
 	assert.equal(result.status, "ineffective");
 });
 
-test("timeout stops workers before restoring the original file", async (t) => {
+test("a timeout stops the listening worker and restores the original bytes", async (t) => {
 	const { cwd, config } = fixture(t, {
-		assertion:
-			"if (value === 'bad') setTimeout(() => writeFileSync('value.txt', 'late worker write'), 2500); assert.equal(value, 'good')",
+		extra: `it('cannot reach the old worker after restoration', async () => {
+  const { createConnection, createServer } = await import('node:net');
+  if (value === 'bad') {
+    const server = createServer();
+    server.listen('worker.sock', () => writeFileSync('worker-ready', ''));
+    setTimeout(() => {
+      writeFileSync('worker-exited-normally', '');
+      server.close();
+    }, 30_000);
+  } else if (existsSync('worker-ready')) {
+    await assert.rejects(new Promise((resolve, reject) => {
+      const client = createConnection('worker.sock', () => {
+        client.end();
+        resolve();
+      });
+      client.once('error', reject);
+    }), (error) => ['ECONNREFUSED', 'ENOENT'].includes(error.code));
+  }
+});`,
 	});
-	config.timeoutMs = 1000;
+	config.timeoutMs = 10_000;
 	const result = await checkMutation(config, { cwd });
-	assert.equal(result.status, "error");
-	assert.equal(result.restored?.success, true, JSON.stringify(result));
-	await new Promise((resolve) => setTimeout(resolve, 2800));
+	const detail = JSON.stringify(result);
+	assert.equal(result.mutated?.error, "Test execution timed out", detail);
+	assert.ok(existsSync(join(cwd, "worker-ready")), "the worker started");
+	assert.equal(result.restored?.success, true, detail);
+	assert.equal(existsSync(join(cwd, "worker-exited-normally")), false);
 	assert.equal(readFileSync(join(cwd, "value.txt"), "utf8"), "good\r\n");
+	assert.equal(result.status, "error", detail);
 });
 
-test("a failed group stop during restored verification retains recovery bytes", async (t) => {
-	const { cwd, config } = fixture(t, {
-		assertion: `if (value === 'bad') { writeFileSync('marker', 'mutated'); assert.fail('mutation'); }
-if (existsSync('marker')) setTimeout(() => writeFileSync('value.txt', 'late restored-worker write'), 2500);`,
-	});
-	config.timeoutMs = 1000;
-	const originalKill = process.kill;
-	process.kill = (pid, signal) => {
-		if (pid < 0)
-			throw Object.assign(new Error("Injected group-stop failure"), {
-				code: "EPERM",
-			});
-		return originalKill.call(process, pid, signal);
-	};
-	let result;
-	try {
-		result = await checkMutation(config, { cwd });
-	} finally {
-		process.kill = originalKill;
-	}
-	// The intentionally unkillable worker must finish before fixture cleanup.
-	await new Promise((resolve) => setTimeout(resolve, 2800));
+test("an uncommitted target is rejected before any mutation", async (t) => {
+	const { cwd, config } = fixture(t);
+	writeFileSync(join(cwd, "value.txt"), "good\r\nedited\r\n");
+	const result = await checkMutation(config, { cwd });
 	assert.equal(result.status, "error");
-	assert.equal(result.restored.unsafeToRestore, true);
-	assert.equal(readFileSync(result.backup, "utf8"), "good\r\n");
+	assert.match(result.reason, /git/);
+	assert.equal(result.baseline, undefined);
+	assert.equal(
+		readFileSync(join(cwd, "value.txt"), "utf8"),
+		"good\r\nedited\r\n",
+	);
+});
+
+test("an assume-unchanged edit git cannot restore is rejected before any mutation", async (t) => {
+	const { cwd, config } = fixture(t, {
+		assertion: "assert.ok(value.startsWith('good'))",
+	});
+	git(cwd, "update-index", "--assume-unchanged", "value.txt");
+	writeFileSync(join(cwd, "value.txt"), "good\r\nmemo\r\n");
+	const result = await checkMutation(config, { cwd });
+	assert.equal(result.status, "error");
+	assert.match(result.reason, /no uncommitted changes/);
+	assert.equal(result.baseline, undefined);
+	assert.equal(
+		readFileSync(join(cwd, "value.txt"), "utf8"),
+		"good\r\nmemo\r\n",
+	);
+});
+
+test("a target deleted during the run is not recreated or reported as detected", async (t) => {
+	const { cwd, config } = fixture(t, {
+		extra:
+			"it('deletes file', () => { if (value === 'bad') rmSync('value.txt'); });",
+	});
+	const result = await checkMutation(config, { cwd });
+	assert.equal(result.status, "error");
+	assert.match(result.reason, /could not be read.*not restored/);
+	assert.equal(result.restored, undefined);
+	assert.equal(existsSync(join(cwd, "value.txt")), false);
 });

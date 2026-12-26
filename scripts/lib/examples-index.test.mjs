@@ -47,9 +47,12 @@ describe("buildExamplesMd", () => {
 			HEADER,
 		);
 		const lines = md.split("\n");
-		for (const [, id, start, end] of md.matchAll(
-			/- (\w+)（.*?）L(\d+)–L(\d+)/g,
-		)) {
+		const ranges = [...md.matchAll(/^- (\w+)（.*?）L(\d+)–L(\d+)/gm)];
+		assert.deepEqual(
+			ranges.map(([, id]) => id),
+			["aa", "bb", "cc"],
+		);
+		for (const [, id, start, end] of ranges) {
 			assert.equal(
 				lines[Number(start) - 1],
 				`## ${id} — ${id.toUpperCase()}`,
@@ -57,8 +60,14 @@ describe("buildExamplesMd", () => {
 			);
 			assert.equal(lines[Number(end) - 1], "---", `end of ${id}`);
 			assert.equal(lines[Number(end)], "", `blank separator after ${id}`);
+			assert.deepEqual(
+				lines
+					.slice(Number(start) - 1, Number(end))
+					.filter((line) => line.startsWith("## ")),
+				[`## ${id} — ${id.toUpperCase()}`],
+				`range contains only the section for ${id}`,
+			);
 		}
-		assert.equal(md.match(/- \w+（/g).length, 3);
 	});
 
 	it("keeps section format compatible with the previous generator output", () => {

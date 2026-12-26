@@ -1,122 +1,75 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { execFileSync } from "node:child_process";
+import { test } from "node:test";
+import { evaluateRecordGate } from "./review-record-gate.mjs";
 
-import {
-	diffBase,
-	EMPTY_TREE,
-	evaluateRecordGate,
-} from "./review-record-gate.mjs";
+const emptyTree = execFileSync(
+	"git",
+	["hash-object", "-t", "tree", "--stdin"],
+	{
+		input: "",
+		encoding: "utf8",
+	},
+).trim();
+const approved = "a".repeat(40);
+const latest = "c".repeat(40);
+const approvedFiles = ["docs/one.md", "docs/two.md"];
+const newFile = "docs/three.md";
+const changes = new Map([
+	[emptyTree, [...approvedFiles, newFile, "src/cli.ts"]],
+	[approved, [newFile, "src/cli.ts"]],
+	[latest, []],
+	["HEAD", []],
+]);
 
-describe("diffBase", () => {
-	it("uses the recorded commit", () => {
-		assert.equal(diffBase({ commit: "a".repeat(40) }), "a".repeat(40));
+function check(record, threshold) {
+	return evaluateRecordGate({
+		readRecord: () => record,
+		commitExists: (ref) => changes.has(ref) && ref !== emptyTree,
+		changedSince: (ref) => changes.get(ref),
+		inScope: (path) => path.endsWith(".md"),
+		threshold,
 	});
+}
 
-	it("falls back to the empty tree when nothing has been recorded yet", () => {
-		assert.equal(diffBase({ commit: null }), EMPTY_TREE);
-		assert.equal(diffBase({}), EMPTY_TREE);
-		assert.equal(diffBase(null), EMPTY_TREE);
+test("reports only documents changed since the approved revision", () => {
+	assert.deepEqual(check({ commit: approved }), {
+		ok: false,
+		base: approved,
+		files: [newFile],
+		unreachable: false,
+	});
+	assert.deepEqual(check({ commit: latest }), {
+		ok: true,
+		base: latest,
+		files: [],
+		unreachable: false,
 	});
 });
 
-describe("evaluateRecordGate", () => {
-	const inScope = (path) => path.endsWith(".md");
+test("counts only in-scope changes toward a caller's threshold", () => {
+	const below = check({ commit: approved }, 2);
+	assert.ok(below.ok);
+	assert.deepEqual(below.files, [newFile]);
+	assert.equal(check(null, 3).ok, false);
+});
 
-	const deps = ({ record, changed = [], reachable = true }) => ({
-		readRecord: () => record,
-		commitExists: () => reachable,
-		changedSince: () => changed,
-		inScope,
-	});
-
-	it("is ok when nothing in scope changed since the recorded commit", () => {
-		const result = evaluateRecordGate(
-			deps({
-				record: { commit: "a".repeat(40) },
-				changed: ["packages/cli/src/cli.ts"],
-			}),
-		);
-		assert.equal(result.ok, true);
-		assert.deepEqual(result.files, []);
-	});
-
-	it("defaults the threshold to 1, so a single in-scope change trips it", () => {
-		const result = evaluateRecordGate(
-			deps({
-				record: { commit: "a".repeat(40) },
-				changed: ["docs/one.md"],
-			}),
-		);
-		assert.equal(result.ok, false);
-		assert.deepEqual(result.files, ["docs/one.md"]);
-	});
-
-	it("is ok while the in-scope count stays under a caller-supplied threshold", () => {
-		const result = evaluateRecordGate({
-			...deps({
-				record: { commit: "a".repeat(40) },
-				changed: ["docs/one.md", "docs/two.md"],
-			}),
-			threshold: 3,
+test("without a recorded revision, measures all documents against Git's empty tree", () => {
+	for (const record of [null, {}, { commit: null }]) {
+		assert.deepEqual(check(record), {
+			ok: false,
+			base: emptyTree,
+			files: [...approvedFiles, newFile],
+			unreachable: false,
 		});
-		assert.equal(result.ok, true);
-		assert.deepEqual(result.files, ["docs/one.md", "docs/two.md"]);
-	});
+	}
+});
 
-	it("trips once the in-scope count reaches a caller-supplied threshold", () => {
-		const result = evaluateRecordGate({
-			...deps({
-				record: { commit: "a".repeat(40) },
-				changed: ["docs/one.md", "docs/two.md", "docs/three.md"],
-			}),
-			threshold: 3,
-		});
-		assert.equal(result.ok, false);
-		assert.equal(result.files.length, 3);
-	});
-
-	it("falls back to the empty tree when the record is absent, rather than treating absence as approval", () => {
-		const result = evaluateRecordGate(
-			deps({ record: null, changed: ["docs/one.md"] }),
-		);
-		assert.equal(result.base, EMPTY_TREE);
-		assert.equal(result.ok, false);
-	});
-
-	it("reports unreachable, fail-closed, when the recorded commit is not in this clone", () => {
-		// A shallow clone or a squash-merged branch can leave the recorded
-		// commit unreachable. Passing there would approve by accident.
-		const result = evaluateRecordGate(
-			deps({ record: { commit: "b".repeat(40) }, reachable: false }),
-		);
-		assert.equal(result.ok, false);
-		assert.equal(result.unreachable, true);
-		assert.equal(result.base, "b".repeat(40));
-	});
-
-	it("does not probe reachability of the empty tree", () => {
-		let probed = false;
-		const result = evaluateRecordGate({
-			readRecord: () => ({ commit: null }),
-			commitExists: () => {
-				probed = true;
-				return false;
-			},
-			changedSince: () => [],
-			inScope,
-		});
-		assert.equal(probed, false);
-		assert.equal(result.ok, true);
-		assert.equal(result.unreachable, false);
-	});
-
-	it("filters changedSince's output through inScope before counting", () => {
-		const result = evaluateRecordGate(
-			deps({
-				record: { commit: "a".repeat(40) },
-				changed: ["docs/one.md", "packages/cli/src/cli.ts"],
-			}),
-		);
-		assert.deepEqual(result.files, ["docs/one.md"]);
+test("an unavailable revision blocks approval without producing a list of changed files", () => {
+	const absent = "b".repeat(40);
+	assert.deepEqual(check({ commit: absent }), {
+		ok: false,
+		base: absent,
+		unreachable: true,
 	});
 });

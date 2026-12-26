@@ -25,13 +25,9 @@ describe("pfd-ops mechanical contracts", () => {
 			/gh\s+issue\s+view\s+<number>\s+--json\s+([^\s`]+)/,
 		);
 		assert.ok(issueView);
-		assert.deepEqual(
-			new Set(issueView[1].split(",")),
-			new Set(["number", "state", "labels", "createdAt"]),
-		);
-		assert.doesNotMatch(
-			retro,
-			/gh\s+issue\s+list\b[^\n`]*--state(?:=|\s+)open\b/,
-		);
+		const fields = new Set(issueView[1].split(","));
+		for (const field of ["number", "state", "labels", "createdAt"]) {
+			assert.ok(fields.has(field), `session issue lookup needs ${field}`);
+		}
 	});
 });

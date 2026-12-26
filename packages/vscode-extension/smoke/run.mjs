@@ -30,6 +30,7 @@ const vscodeVersion = "1.132.1";
 const cdpTimeoutMs = 30_000;
 export const coldRenderTimeoutMs = 30_000;
 const interactionTimeoutMs = 1_000;
+const previewActivationRetryMs = 2_000;
 const extensionHostLogFilePattern = /^exthost.*\.log$/i;
 const maxExtensionHostLogFiles = 4;
 const maxExtensionHostLogEntries = 200;
@@ -75,13 +76,17 @@ export async function collectWorkbenchInteractionState(page) {
 	});
 }
 
+function logWorkbenchOperation(event) {
+	console.log("Workbench operation:", JSON.stringify(event));
+}
+
 export async function withWorkbenchOperation(
 	page,
 	label,
 	operation,
 	{
 		readState = collectWorkbenchInteractionState,
-		log = (event) => console.log("Workbench operation:", JSON.stringify(event)),
+		log = logWorkbenchOperation,
 	} = {},
 ) {
 	const snapshot = async () => {
@@ -120,9 +125,13 @@ export async function closeSourceTab(
 				.getByRole("tab", { name: /^PFDSL Preview/ })
 				.count(),
 			groups: await page.locator(".editor-group-container").count(),
+			previewFocused: await (await findWebviewFrame(page)).evaluate(() =>
+				document.hasFocus(),
+			),
 		}),
 		log,
 		timeoutMs = coldRenderTimeoutMs,
+		activationRetryMs = previewActivationRetryMs,
 	} = {},
 ) {
 	return withWorkbenchOperation(
@@ -130,7 +139,7 @@ export async function closeSourceTab(
 		"close source tab",
 		async () => {
 			await sourceTab.getByRole("button", { name: /^Close \(/ }).click();
-			return expectEventually(
+			await expectEventually(
 				"source hidden and preview retained",
 				readState,
 				(state) =>
@@ -139,6 +148,40 @@ export async function closeSourceTab(
 					state.groups === 1,
 				{ timeoutMs },
 			);
+			// Closing a group can leave VS Code focus on the workbench body.
+			// Explicitly activate the surviving preview before the next gesture.
+			// VS Code skips the message that focuses the content frame when its 250 ms blur poll lands inside the activation, and nothing sends it again, so one click can never recover.
+			const deadline = performance.now() + timeoutMs;
+			let failure;
+			for (let attempt = 1; ; attempt += 1) {
+				if (attempt > 1)
+					(log ?? logWorkbenchOperation)({
+						label: "close source tab",
+						phase: "activate preview again",
+						attempt,
+					});
+				await page.getByRole("tab", { name: /^PFDSL Preview/ }).click();
+				try {
+					return await expectEventually(
+						"surviving preview focused",
+						readState,
+						(state) =>
+							state.sourceTabs === 0 &&
+							state.previewTabs === 1 &&
+							state.groups === 1 &&
+							state.previewFocused,
+						{
+							timeoutMs: Math.min(
+								activationRetryMs,
+								deadline - performance.now(),
+							),
+						},
+					);
+				} catch (error) {
+					failure = error;
+				}
+				if (performance.now() >= deadline) throw failure;
+			}
 		},
 		{
 			...(log ? { log } : {}),
@@ -983,9 +1026,18 @@ async function assertPreviewUsability(session) {
 	assert.equal(errorGeometry.whiteSpace, "pre-wrap");
 	assert.equal(errorGeometry.overflowWrap, "anywhere");
 	assert.equal(errorGeometry.outsideGraph, true);
-	assert.equal(await frame.locator("#minimap").isVisible(), false);
-	assert.equal(await frame.locator("#minimap-svg svg").count(), 0);
-	assert.equal(await frame.locator("#zoom-in").isDisabled(), true);
+	assert.equal(
+		await frame.locator("#preview-error .stale-notice").textContent(),
+		"The source has errors. Showing the last valid diagram (read-only).",
+	);
+	assert.equal(await frame.locator("#inner svg").count(), 1);
+	assert.equal(await frame.locator("#minimap").isVisible(), true);
+	assert.equal(await frame.locator("#minimap-svg svg").count(), 1);
+	assert.equal(await frame.locator("#zoom-in").isDisabled(), false);
+	await frame
+		.locator('#inner g.node[data-node-id="requirements"]')
+		.click({ button: "right" });
+	assert.equal(await frame.locator("#node-actions").isVisible(), false);
 	await editFixture(session, "requirements >> design -> recovered\n");
 	await waitForColdRender(
 		frame.locator('#inner g.node[data-node-id="recovered"]'),
@@ -1233,7 +1285,13 @@ async function assertPreviewEditingFocus(session) {
 		"pointer candidate connection",
 	);
 	for (const id of ["a", "p"]) {
-		await frame.locator(`[data-neighbor="${id}"]`).press("Enter");
+		const neighbor = frame.locator(`[data-neighbor="${id}"]`);
+		await waitForInteraction(
+			`neighbor ${id} is ready`,
+			() => neighbor.isEnabled(),
+			(ready) => ready,
+		);
+		await neighbor.press("Enter");
 		await waitForInteraction(
 			`neighbor ${id} keeps visible Connections focus`,
 			() =>
@@ -1299,12 +1357,32 @@ async function assertPreviewEditingFocus(session) {
 	await frame.locator('#inner g.node[data-node-id="p"]').press("Enter");
 	for (const action of ["Make feedback", "Remove feedback", "Delete"]) {
 		const kind = action === "Remove feedback" ? "feedback" : "input";
-		await frame
-			.getByRole("button", {
-				name: `${kind} connection from a, artifact to p, process. Connection actions`,
-				exact: true,
-			})
-			.press("Enter");
+		const edge = frame.getByRole("button", {
+			name: `${kind} connection from a, artifact to p, process. Connection actions`,
+			exact: true,
+		});
+		const stroke = await edge.evaluate((element) => {
+			const style = getComputedStyle(element, "::before");
+			return {
+				style: style.borderTopStyle,
+				color: style.borderTopColor,
+				width: parseFloat(style.borderTopWidth),
+				content: style.content,
+			};
+		});
+		assert.equal(stroke.style, kind === "feedback" ? "dashed" : "solid");
+		if (kind === "feedback") {
+			const gray = /^rgb\((\d+), \1, \1\)$/.exec(stroke.color);
+			assert.ok(
+				gray && Number(gray[1]) > 0 && Number(gray[1]) < 255,
+				`expected a gray feedback stroke, got ${stroke.color}`,
+			);
+		}
+		assert.ok(
+			stroke.width > 0 && !["none", "normal"].includes(stroke.content),
+			`${kind} connection draws an arrow shaft`,
+		);
+		await edge.press("Enter");
 		const control = frame.getByRole("menuitem", {
 			name: action === "Delete" ? "Delete this connection" : action,
 			exact: true,

@@ -4,6 +4,11 @@ const sourceRoot = ".pfdsl";
 export const OPERATIONAL_SVG = Object.freeze({
 	sourceRoot,
 	sourceGlob: `${sourceRoot}/**/*.pfdsl`,
+	// Presets a PFD loads through `extends`; they trigger a run but are not rendered.
+	presetGlobs: Object.freeze([
+		`${sourceRoot}/**/*.yaml`,
+		`${sourceRoot}/**/*.yml`,
+	]),
 });
 
 export function operationalSvgSource(path) {

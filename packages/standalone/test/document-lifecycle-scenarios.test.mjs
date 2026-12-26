@@ -2,7 +2,7 @@
 // flight while a dialog is open, undoing back to the saved text, the chooser
 // picking an existing file, and what a dialog or a status line says.
 import assert from "node:assert/strict";
-import { cell, guardKnownRed } from "./helpers/known-red.mjs";
+import { cell } from "./helpers/invariant-case.mjs";
 import {
 	createHarness,
 	FakeNative,
@@ -88,7 +88,7 @@ for (const confirm of [true, false]) {
 			const host = await startHost(native, a, {
 				confirm: async () => "cancel",
 				dialogChoice: (title) =>
-					title === "Review the target" && !confirm
+					title === "The file changed on disk" && !confirm
 						? "Keep Editing"
 						: undefined,
 			});
@@ -130,8 +130,7 @@ for (const target of ["existing", "new"]) {
 				checkAction({ native, host, tab, trace, violate });
 				assert.equal(c.file?.source, TEXT.edited);
 				const review = host.log.find(
-					(item) =>
-						item.kind === "dialog" && item.title === "Review the target",
+					(item) => item.kind === "dialog" && item.title === "Replace c.pfdsl?",
 				);
 				assert.equal(Boolean(review), target === "existing");
 				assert.deepEqual(await host.finish(), []);
@@ -142,26 +141,6 @@ for (const target of ["existing", "new"]) {
 }
 
 cell(
-	"a review says that the disk version differs and that a further change stops the save",
-	async () => {
-		const native = new FakeNative();
-		const a = native.add(1, "a.pfdsl", TEXT.disk);
-		const b = native.add(2, "b.pfdsl", "old B\n");
-		const host = await startHost(native, a, {
-			choose: () => native.snapshot(b),
-			confirm: async () => "cancel",
-		});
-		const tab = await host.open(a);
-		tab.type(TEXT.edited);
-		await host.command("save-as");
-		const review = host.log.find((item) => item.title === "Review the target");
-		assert.match(review.text, /disk version .* differs from the editor/);
-		assert.match(review.text, /further change before saving stops the save/);
-		assert.deepEqual(await host.finish(), []);
-	},
-);
-
-cell(
 	"Use Current Disk Version ignores a touch that happens while its dialog is open",
 	async () => {
 		const native = new FakeNative();
@@ -169,9 +148,9 @@ cell(
 		const host = await startHost(native, a, {
 			confirm: async () => "cancel",
 			dialogChoice: (title) =>
-				title === "Discard editor changes" ? "Use Disk Version" : undefined,
+				title === "Use the disk version?" ? "Use Disk Version" : undefined,
 			onDialog(dialog) {
-				if (dialog.title === "Discard editor changes")
+				if (dialog.title === "Use the disk version?")
 					a.file = { ...a.file, mtime: ++native.clock };
 			},
 		});
@@ -202,7 +181,7 @@ cell(
 				return "before";
 			},
 			dialogChoice: (title) =>
-				ctx.cancel && title === "Review the target"
+				ctx.cancel && title === "The file changed on disk"
 					? "Keep Editing"
 					: undefined,
 		});
@@ -240,5 +219,3 @@ cell(
 		return violations;
 	},
 );
-
-guardKnownRed();

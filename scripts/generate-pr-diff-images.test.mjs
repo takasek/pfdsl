@@ -39,15 +39,16 @@ function createFixture({
 import { readFileSync } from "node:fs";
 const [, , command, first, second] = process.argv;
 const inputs = command === "diff" ? [first, second] : [first];
-for (const input of inputs) {
+const types = inputs.map((input) => {
   const source = readFileSync(input, "utf8");
   if (source.includes("runtime-pipeline")) {
     console.error("/private/tmp/pfdsl-before-secret.pfdsl:2:1: error [V031]: Invalid type 'runtime-pipeline'. Allowed: roadmap, workflow, pipeline");
     console.error("    at render (/private/tmp/pfdsl-before-secret.pfdsl:12:3)");
     process.exit(1);
   }
-}
-process.stdout.write("<svg>" + command + "</svg>\\n");
+  return source.match(/^type: (.+)$/m)?.[1] ?? "empty";
+});
+process.stdout.write("<svg>" + types.join(" to ") + "</svg>\\n");
 `,
 	);
 
@@ -187,7 +188,10 @@ describe("generate-pr-diff-images", () => {
 	});
 
 	it("still generates before, after, and diff images for compatible revisions", () => {
-		const fixture = createFixture({ baseType: "pipeline" });
+		const fixture = createFixture({
+			baseType: "workflow",
+			headType: "pipeline",
+		});
 		try {
 			const result = spawnSync(
 				process.execPath,
@@ -215,9 +219,19 @@ describe("generate-pr-diff-images", () => {
 				"pr-1066",
 				".pfdsl",
 			);
-			assert.equal(existsSync(join(diagramDir, "pipeline.before.svg")), true);
-			assert.equal(existsSync(join(diagramDir, "pipeline.after.svg")), true);
-			assert.equal(existsSync(join(diagramDir, "pipeline.diff.svg")), true);
+			for (const [artifact, contents] of [
+				["before", "<svg>workflow</svg>"],
+				["after", "<svg>pipeline</svg>"],
+				["diff", "<svg>workflow to pipeline</svg>"],
+			]) {
+				assert.equal(
+					readFileSync(
+						join(diagramDir, `pipeline.${artifact}.svg`),
+						"utf8",
+					).trim(),
+					contents,
+				);
+			}
 		} finally {
 			rmSync(fixture.root, { recursive: true, force: true });
 		}

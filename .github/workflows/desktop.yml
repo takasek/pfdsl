@@ -33,8 +33,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -194,15 +194,22 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
-      - run: cargo +stable test --manifest-path packages/standalone/src-tauri/Cargo.toml --locked --lib
+      - name: Test the macOS library and recover a native save failure in the document host
+        run: |
+          receipt="$(mktemp -d "$RUNNER_TEMP/pfdsl-save.XXXXXX")/receipt.json"
+          PFDSL_SAVE_RECEIPT_PATH="$receipt" cargo +stable test --manifest-path packages/standalone/src-tauri/Cargo.toml --locked --lib
+          test -s "$receipt"
+          PFDSL_NATIVE_SAVE_RECEIPT="$receipt" node --test packages/standalone/test/document-host-recovery.test.mjs
+      - name: Test Monaco menu actions and macOS keybindings
+        run: node --test packages/standalone/test/monaco-menu.test.mjs
       # Native unit tests run on the runner architecture; this compiles the Apple Silicon app.
       # Neither check substitutes for the GUI/IME acceptance on a real Apple Silicon Mac.
       - run: pnpm --filter @pfdsl/standalone tauri build --target aarch64-apple-darwin --bundles app
@@ -210,3 +217,8 @@ jobs:
         run: >-
           node scripts/standalone-startup-smoke.mjs
           packages/standalone/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/PFDSL.app/Contents/MacOS/pfdsl-desktop
+      # Runs last so a native export failure cannot hide the app build or startup smoke.
+      - name: Test native PDF and PNG export
+        env:
+          CARGO: cargo
+        run: node --test --test-reporter=tap packages/standalone/test/native-export.test.mjs

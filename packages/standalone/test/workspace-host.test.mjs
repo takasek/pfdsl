@@ -17,10 +17,10 @@ test("native titles follow new, open, edits, Save As, tab switches and final clo
 	const host = await startHost(native, doc, {
 		choose: async () => native.snapshot(target),
 		confirm: async () => "discard",
+		setTitle: async (title) => {
+			writes.push(title);
+		},
 	});
-	globalThis.reviewSetTitle = async (title) => {
-		writes.push(title);
-	};
 	try {
 		await host.newDocument();
 		assert.equal(writes.at(-1), "Untitled 1 — PFDSL");
@@ -134,6 +134,51 @@ test("tab activation reveals the selected tab horizontally without moving the do
 		await host.command("previous-tab");
 		assert.equal(bar.scrollLeft, 100);
 		await host.command("next-tab");
+		assert.equal(bar.scrollLeft, 200);
+	} finally {
+		await host.finish();
+	}
+});
+
+test("selecting or reopening the current tab reveals it again without reactivating on other updates", async () => {
+	const native = new FakeNative();
+	const doc = native.add(1, "flow.pfdsl", "a >> p -> b");
+	const host = await startHost(native, doc);
+	try {
+		const tab = await host.open(doc);
+		let activations = 0;
+		const originalActivate = tab.activate;
+		tab.activate = () => {
+			activations++;
+			originalActivate();
+		};
+		const bar = host.query("#tabs");
+		bar.getBoundingClientRect = () => ({ left: 10, right: 310 });
+		tab.button.parentElement.getBoundingClientRect = () => ({
+			left: -90,
+			right: 10,
+		});
+		bar.scrollLeft = 200;
+		tab.button.click();
+		assert.equal(activations, 1);
+		assert.equal(bar.scrollLeft, 100);
+		bar.scrollLeft = 200;
+		await host.open(doc);
+		assert.equal(activations, 2);
+		assert.equal(bar.scrollLeft, 100);
+		assert.equal(
+			host.tabs().filter((entry) => entry.button.isConnected).length,
+			1,
+		);
+		bar.scrollLeft = 200;
+		tab.type("a >> q -> b");
+		tab.report("Formatting complete");
+		await host.settle();
+		assert.equal(
+			activations,
+			2,
+			"editing and notices do not reactivate the tab",
+		);
 		assert.equal(bar.scrollLeft, 200);
 	} finally {
 		await host.finish();
@@ -334,8 +379,8 @@ test("tabs own selection and close controls while the header shows only state an
 		assert.equal(close.getAttribute("tabindex"), "-1");
 		assert.equal(close.getAttribute("aria-label"), "Close Untitled 1");
 		assert.equal(host.dom.window.document.title, "Untitled 1 — PFDSL");
-		assert.equal(location.textContent, "Not saved to a file");
-		assert.equal(location.title, "Not saved to a file");
+		assert.equal(location.textContent, "Untitled");
+		assert.equal(location.title, "Untitled");
 		applyProductionStyles(host);
 		const style = host.dom.window.getComputedStyle.bind(host.dom.window);
 		assert.equal(style(wrapper).backgroundColor, "rgb(230, 240, 255)");

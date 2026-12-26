@@ -28,7 +28,7 @@ build: preflight
 .PHONY: test
 test: build
 	pnpm -r test
-	node --test "scripts/*.test.mjs" "scripts/lib/*.test.mjs" "scripts/pfdsl/*.test.mjs" "scripts/pfdsl/lib/*.test.mjs" "hooks/*.test.mjs" "hooks/lib/*.test.mjs" "plugin/pfdsl/hooks/lib/*.test.mjs" "plugin/pfdsl-codex/hooks/lib/*.test.mjs" "packages/vscode-extension/smoke/*.test.mjs" "experiments/evidence-roundtrip/*.test.mjs" "experiments/standalone/src/*.test.mjs" "experiments/standalone/electron/*.test.cjs" "packages/standalone/test/*.test.mjs"
+	node --test "scripts/*.test.mjs" "scripts/lib/*.test.mjs" "scripts/pfdsl/*.test.mjs" "scripts/pfdsl/lib/*.test.mjs" "hooks/*.test.mjs" "hooks/lib/*.test.mjs" "plugin/pfdsl/hooks/lib/*.test.mjs" "plugin/pfdsl-codex/hooks/lib/*.test.mjs" "packages/vscode-extension/smoke/*.test.mjs" "experiments/evidence-roundtrip/*.test.mjs" "experiments/standalone/src/*.test.mjs" "experiments/standalone/electron/*.test.cjs"
 	node scripts/check-script-imports.mjs
 	node scripts/check-no-shell-strings.mjs
 	node scripts/check-cli-conventions.mjs
@@ -135,6 +135,10 @@ check-readme-cli:
 check-fmt:
 	node scripts/check-pfdsl-inventory.mjs --run fmt
 
+.PHONY: check-adr
+check-adr:
+	node .regomark/check-adr.mjs
+
 # location: の参照先実在ガード。スコープは check-fmt と同じ理由で運用 .pfdsl のみ
 # — docs/ の教材と core の fixture は例示パスを意図して持つので、解決することは
 # そもそもそれらの性質ではない（#937）。pre-commit 側の対は drift-gates.mjs の
@@ -186,6 +190,9 @@ check-docs:
 	node scripts/check-diag-registry.mjs
 	node scripts/check-forward-ref-markers.mjs
 	node scripts/check-spec-ids.mjs
+	# spec.md is distributed alone, so its strict references must resolve within it.
+	node scripts/check-spec-ids.mjs docs/spec/spec.md
+	node scripts/check-spec-references.mjs
 	node scripts/check-companion-bindings.mjs
 	node scripts/check-distributed-prose.mjs
 	node scripts/report-executor-vocabulary.mjs --check

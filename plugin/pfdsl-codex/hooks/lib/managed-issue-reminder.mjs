@@ -1,5 +1,7 @@
 // DO NOT EDIT. Authoritative source: hooks/lib/managed-issue-reminder.mjs.
 // Candidate-H decision logic for the PostToolUse managed-issue reminder.
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 
 const CREATED_ISSUE_URL = /https:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+\/issues\/(\d+)/;
 const LABEL_FLAGS = ["--label", "-l"];
@@ -206,27 +208,63 @@ export function createsManagedIssue(command) {
 	return true;
 }
 
-export function createdIssueNumber(toolResponse) {
+function createdIssueMatch(toolResponse) {
 	const text =
 		typeof toolResponse === "string"
 			? toolResponse
 			: [toolResponse?.stdout, toolResponse?.output]
 					.filter((part) => typeof part === "string")
 					.join("\n");
-	const match = CREATED_ISSUE_URL.exec(text ?? "");
-	return match ? match[1] : null;
+	return CREATED_ISSUE_URL.exec(text ?? "");
+}
+
+export function createdIssueNumber(toolResponse) {
+	return createdIssueMatch(toolResponse)?.[1] ?? null;
 }
 
 export function formatManagedIssueAdvisory(payload) {
 	if (payload?.tool_name !== "Bash") return undefined;
 	if (!createsManagedIssue(payload?.tool_input?.command)) return undefined;
-	const number = createdIssueNumber(payload?.tool_response);
-	if (!number) return undefined;
+	const match = createdIssueMatch(payload?.tool_response);
+	if (!match) return undefined;
+	const [url, number] = match;
 	return (
-		`note: issue #${number} is labelled flow:managed, so it needs a matching artifact in .pfdsl/roadmap.pfdsl ` +
-		"in this same cycle (see workflow.pfdsl's file_issues description for what the artifact carries). " +
+		`note: issue #${number} is labelled flow:managed, so .pfdsl/roadmap.pfdsl needs a process with ` +
+		`\`location: ${url}\` and its edges in this same cycle (see workflow.pfdsl's file_issues description). ` +
 		"audit-issues-flow.mjs only reports a missing entry at the next gate-check, when the cycle's context is gone."
 	);
+}
+
+function githubIssuesEnabled(cwd) {
+	if (typeof cwd !== "string" || !isAbsolute(cwd)) return false;
+	let root = realpathSync(cwd);
+	while (!lstatSync(join(root, ".git"), { throwIfNoEntry: false })) {
+		const parent = dirname(root);
+		if (parent === root) return false;
+		root = parent;
+	}
+	const path = join(root, ".pfdsl/config.json");
+	let text;
+	try {
+		text = readFileSync(path, "utf8");
+	} catch (error) {
+		if (error.code === "ENOENT") return false;
+		throw error;
+	}
+	let config;
+	try {
+		config = JSON.parse(text);
+	} catch (error) {
+		throw new Error(`${path}: ${error.message}`);
+	}
+	if (!config || typeof config !== "object" || Array.isArray(config)) {
+		throw new Error(`${path}: expected a configuration object`);
+	}
+	if (!Object.hasOwn(config, "githubIssues")) return false;
+	if (typeof config.githubIssues?.enabled !== "boolean") {
+		throw new Error(`${path}: githubIssues.enabled must be a boolean`);
+	}
+	return config.githubIssues.enabled;
 }
 
 export function runManagedIssueReminder(inputText) {
@@ -236,8 +274,13 @@ export function runManagedIssueReminder(inputText) {
 	} catch {
 		return { shouldOutput: false };
 	}
-	const advisory = formatManagedIssueAdvisory(payload);
+	let advisory = formatManagedIssueAdvisory(payload);
 	if (!advisory) return { shouldOutput: false };
+	try {
+		if (!githubIssuesEnabled(payload.cwd)) return { shouldOutput: false };
+	} catch (error) {
+		advisory = `Cannot check GitHub Issues adoption: ${error.message}`;
+	}
 	return {
 		shouldOutput: true,
 		output: {

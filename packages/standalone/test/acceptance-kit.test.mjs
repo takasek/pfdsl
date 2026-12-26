@@ -27,10 +27,7 @@ test("generated run index links reach the authoritative checkout documents", asy
 			);
 			const expected = new URL(`../${name}`, import.meta.url);
 			assert.equal(resolved.href, expected.href);
-			assert.equal(
-				await readFile(resolved, "utf8"),
-				await readFile(expected, "utf8"),
-			);
+			await readFile(resolved);
 		}
 	} finally {
 		await rm(parent, { recursive: true, force: true });

@@ -276,12 +276,6 @@ pub(crate) fn release_export(exports: State<'_, Exports>, id: u64) -> Result<(),
     Ok(())
 }
 
-#[tauri::command]
-pub(crate) async fn export_pdf(svg: String, width: f64, height: f64) -> Result<Vec<u8>, String> {
-    let prepared = crate::pdf::prepare(&svg, width, height)?;
-    crate::pdf::render(prepared.html, prepared.width, prepared.height).await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

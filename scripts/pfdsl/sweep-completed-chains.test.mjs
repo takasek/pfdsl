@@ -1,19 +1,21 @@
 // Integration coverage for sweep-completed-chains.mjs itself (issue #1125).
-// Pure decision logic (which ids to delete, the ready/blocked comparison)
-// already has focused unit tests under lib/; what only shows up by running
-// the script end to end is where it puts and cleans up its verification
-// scratch file, and how it reacts to that verification failing. Both need
+// Retention and verification are covered by the CLI's prune tests. These
+// adapter scenarios exercise real CLI resolution, forwarding and failures.
+// They also check that preview and refusal leave no temporary files. They need
 // the real `pfdsl` CLI, so this spawns the script as a subprocess against
 // the repo's own build (see resolveCli() in the script under test).
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	copyFileSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,43 +27,39 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const scriptPath = resolve(__dirname, "sweep-completed-chains.mjs");
 const cliPath = resolve(__dirname, "../../packages/cli/dist/cli.js");
 
+let sandbox;
+let adapter;
 let dir;
 let sub;
 
 beforeEach(() => {
-	dir = mkdtempSync(join(tmpdir(), "sweep-completed-chains-test-"));
+	sandbox = mkdtempSync(join(tmpdir(), "sweep-completed-chains-test-"));
+	dir = join(sandbox, "adopter");
+	const scripts = join(dir, "scripts/pfdsl");
+	mkdirSync(join(scripts, "lib"), { recursive: true });
+	adapter = join(scripts, "sweep-completed-chains.mjs");
+	copyFileSync(scriptPath, adapter);
+	copyFileSync(
+		join(__dirname, "lib/github-issues-config.mjs"),
+		join(scripts, "lib/github-issues-config.mjs"),
+	);
+	mkdirSync(join(dir, ".pfdsl"));
+	writeFileSync(
+		join(dir, ".pfdsl/config.json"),
+		'{"githubIssues":{"enabled":true}}',
+	);
 });
 
 afterEach(() => {
-	rmSync(dir, { recursive: true, force: true });
+	rmSync(sandbox, { recursive: true, force: true });
 });
 
-function runSweep(args, envOverrides = {}) {
-	return spawnSync(process.execPath, [scriptPath, ...args], {
+function runSweep(args, envOverrides = {}, cwd = dir) {
+	return spawnSync(process.execPath, [adapter, ...args], {
+		cwd,
 		encoding: "utf-8",
 		env: { ...process.env, PFDSL_CLI: cliPath, ...envOverrides },
 	});
-}
-
-/**
- * A stand-in for a pre-delete @pfdsl/cli (the published 0.0.26 and earlier):
- * any other command succeeds, `delete` reports the same "unknown command"
- * shape the real dispatcher uses.
- */
-function writeCliWithoutDelete(path) {
-	writeFileSync(
-		path,
-		[
-			"#!/usr/bin/env node",
-			"const command = process.argv[2];",
-			"if (command === 'delete') {",
-			"\tprocess.stderr.write('unknown command: delete\\n');",
-			"\tprocess.exit(2);",
-			"}",
-			"process.exit(0);",
-			"",
-		].join("\n"),
-	);
 }
 
 /** Files in `dirPath` other than the ones the fixture itself put there. */
@@ -69,7 +67,7 @@ function extraFiles(dirPath, expected) {
 	return readdirSync(dirPath).filter((name) => !expected.includes(name));
 }
 
-describe("sweep-completed-chains: scratch verification location (#1125)", () => {
+describe("sweep-completed-chains: relative dependency validation (#1125)", () => {
 	// sub/roadmap.pfdsl extends sub/preset.pfdsl by a relative path. `check`
 	// resolves that path from the file being checked's own directory, so
 	// verifying a delete candidate anywhere other than sub/ makes `check`
@@ -162,59 +160,148 @@ process:
 		writeFileSync(file, nonCanonical);
 	});
 
-	it("refuses to apply a delete candidate that is not canonically formatted, and exits 1", () => {
+	it("refuses noncanonical input and exits 1", () => {
 		const result = runSweep([file, "--write"]);
 		assert.equal(result.status, 1);
-		assert.match(result.stderr, /not canonically formatted/);
+		assert.match(JSON.parse(result.stdout).error, /not canonically formatted/);
 
 		assert.equal(readFileSync(file, "utf-8"), nonCanonical);
 		assert.deepEqual(
-			extraFiles(dir, ["roadmap.pfdsl"]),
+			extraFiles(dir, ["roadmap.pfdsl", "scripts", ".pfdsl"]),
 			[],
 			"no scratch file should remain after a failed fmt check",
 		);
 	});
 });
 
-describe("sweep-completed-chains: delete-capability gate (#1125 review defect 1)", () => {
-	// A workflow that only `npm install --no-save @pfdsl/cli`s a published
-	// release can resolve a CLI build that predates the `delete` subcommand
-	// (the published 0.0.26 and earlier). Nothing before this gate notices —
-	// resolveCli() only checks the path exists, not what the binary at that
-	// path can do — so the first sign was `delete` itself failing with
-	// "unknown command" mid-run, after sweep targets were already found.
-	let roadmapFile;
-	let oldCli;
+describe("deployed sweep adapter adoption", () => {
+	for (const [config, expectedStatus] of [
+		['{"sweepCompletedChains":{"enabled":true}}', 0],
+		['{"githubIssues":{"enabled":false}}', 0],
+		['{"githubIssues":{}}', 1],
+		[
+			'{"githubIssues":{"enabled":true},"sweepCompletedChains":{"enabled":false}}',
+			23,
+		],
+	]) {
+		it(`checks the deployed repository config before CLI resolution: ${config}`, () => {
+			writeFileSync(join(dir, ".pfdsl/config.json"), config);
+			const cli = join(dir, "cli.cjs");
+			writeFileSync(cli, "process.exit(23);");
+			writeFileSync(join(dir, "roadmap.pfdsl"), "");
+			const result = runSweep(["roadmap.pfdsl"], { PFDSL_CLI: cli });
+			assert.equal(
+				result.status,
+				expectedStatus,
+				result.stdout + result.stderr,
+			);
+			if (expectedStatus === 0) assert.match(result.stdout, /not applicable/i);
+			if (expectedStatus === 1) assert.match(result.stderr, /config\.json/);
+		});
+	}
+});
 
-	beforeEach(() => {
-		roadmapFile = join(dir, "roadmap.pfdsl");
-		writeFileSync(roadmapFile, "---\ntype: roadmap\n---\n");
-		oldCli = join(dir, "old-cli-no-delete.js");
-		writeCliWithoutDelete(oldCli);
+describe("sweep-completed-chains: CLI candidate identity (#1620)", () => {
+	it("skips an adopter's own packages/cli whose package name is not @pfdsl/cli", () => {
+		mkdirSync(join(dir, "packages/cli/dist"), { recursive: true });
+		writeFileSync(
+			join(dir, "packages/cli/package.json"),
+			'{"name":"adopter-cli"}',
+		);
+		writeFileSync(join(dir, "packages/cli/dist/cli.js"), "process.exit(23);");
+		mkdirSync(join(dir, "node_modules/@pfdsl/cli/dist"), { recursive: true });
+		writeFileSync(
+			join(dir, "node_modules/@pfdsl/cli/dist/cli.js"),
+			"process.exit(24);",
+		);
+		writeFileSync(join(dir, "roadmap.pfdsl"), "");
+		const result = runSweep(["roadmap.pfdsl"], { PFDSL_CLI: undefined });
+		assert.equal(result.status, 24, result.stdout + result.stderr);
 	});
+});
 
-	it("fails at startup, before searching for sweep targets, when the resolved CLI has no 'delete'", () => {
-		const result = runSweep([roadmapFile], { PFDSL_CLI: oldCli });
-		assert.equal(result.status, 1);
-		assert.match(result.stderr, /delete/);
-		assert.doesNotMatch(result.stdout, /sweep target/);
-	});
+describe("deployed sweep checkout boundary", () => {
+	for (const kind of [
+		"absolute",
+		"other cwd",
+		"symlink",
+		"nested repository",
+		"nested worktree",
+	]) {
+		it(`rejects ${kind} before the CLI can write`, () => {
+			const nested = kind.startsWith("nested");
+			const foreign = join(nested ? dir : sandbox, "other");
+			mkdirSync(foreign);
+			if (kind === "nested worktree")
+				writeFileSync(
+					join(foreign, ".git"),
+					"gitdir: /other/worktrees/fixture",
+				);
+			if (kind === "nested repository") mkdirSync(join(foreign, ".git"));
+			const file = join(foreign, "roadmap.pfdsl");
+			writeFileSync(file, "original");
+			let arg = file;
+			if (kind === "symlink") {
+				arg = join(dir, "link.pfdsl");
+				symlinkSync(file, arg);
+			}
+			if (kind === "other cwd") arg = "roadmap.pfdsl";
+			const cli = join(dir, "cli.cjs");
+			writeFileSync(
+				cli,
+				'require("node:fs").writeFileSync(process.argv[3], "overwritten");',
+			);
+			const result = runSweep(
+				[arg, "--write"],
+				{ PFDSL_CLI: cli },
+				kind === "other cwd" ? foreign : dir,
+			);
+			assert.equal(readFileSync(file, "utf8"), "original");
+			assert.equal(result.status, 1, result.stdout + result.stderr);
+			assert.match(result.stderr, /checkout/);
+		});
+	}
+});
 
-	it("names how to get a capable CLI without guessing a specific version number", () => {
-		const result = runSweep([roadmapFile], { PFDSL_CLI: oldCli });
-		// The floor is described relative to a verified fact (the published
-		// 0.0.26 lacks 'delete'), not a fabricated "requires >= X.Y.Z" — this
-		// repo's own packages/cli/package.json has not been bumped past 0.0.26
-		// since 'delete' was added, so that number cannot be asserted as the
-		// floor without being wrong the moment it is read.
-		assert.match(result.stderr, /0\.0\.26/);
-		assert.match(result.stderr, /pnpm -r build|PFDSL_CLI/);
-	});
-
-	it("still works normally when the resolved CLI does have 'delete'", () => {
-		const result = runSweep([roadmapFile]);
-		assert.equal(result.status, 0, result.stdout + result.stderr);
-	});
+describe("sweep-completed-chains: direct CLI forwarding", () => {
+	for (const write of [false, true]) {
+		it(`forwards the request and CLI exit without a capability probe (write=${write})`, () => {
+			const cli = join(dir, "cli.cjs");
+			const calls = join(dir, "calls.jsonl");
+			writeFileSync(join(dir, "roadmap.pfdsl"), "");
+			writeFileSync(
+				cli,
+				`
+const { appendFileSync } = require('node:fs');
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+process.stdout.write('cli report\\n');
+process.stderr.write('cli diagnostic\\n');
+process.exit(2);
+`,
+			);
+			const result = runSweep(
+				["roadmap.pfdsl", ...(write ? ["--write"] : [])],
+				{ PFDSL_CLI: cli },
+			);
+			assert.equal(result.status, 2);
+			assert.equal(result.stdout, "cli report\n");
+			assert.equal(result.stderr, "cli diagnostic\n");
+			assert.deepEqual(
+				readFileSync(calls, "utf8")
+					.trim()
+					.split("\n")
+					.map((line) => JSON.parse(line)),
+				[
+					[
+						"prune",
+						realpathSync(join(dir, "roadmap.pfdsl")),
+						"--json",
+						...(write ? ["--write"] : []),
+					],
+				],
+			);
+		});
+	}
 });
 
 describe("sweep-completed-chains: quoted id containing a comma (#1125 review defect 2)", () => {
@@ -246,8 +333,7 @@ process:
 	it("dry run reports the quoted id as one sweep target, not split in two", () => {
 		const result = runSweep([roadmapFile]);
 		assert.equal(result.status, 0, result.stdout + result.stderr);
-		const listLine = result.stdout.trim().split("\n").at(-1);
-		const listed = listLine.split(", ").sort();
+		const listed = JSON.parse(result.stdout).deleted;
 		assert.deepEqual(listed, ["a,b", "out", "p1"]);
 	});
 

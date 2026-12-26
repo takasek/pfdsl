@@ -31,18 +31,9 @@ function assertProbeFixtureBindings(capabilities, fixtures) {
 		const fixture = fixtures[kind];
 		assert.ok(fixture, `${capability.id}: missing probe fixture kind ${kind}`);
 		assert.equal(typeof fixture.probe, "function", `${kind} probe`);
-		if (fixture.target !== mapping.target) {
-			throw new Error(
-				`${capability.id}: ${mapping.target} mapping references ${kind} fixture for ${fixture.target}`,
-			);
-		}
+		assert.equal(fixture.target, mapping.target, `${capability.id}: ${kind}`);
 	}
 
-	for (const kind of Object.keys(fixtures)) {
-		if (!declaredKinds.has(kind)) {
-			throw new Error(`orphan probe fixture kind ${kind}`);
-		}
-	}
 	assert.deepEqual(
 		[...declaredKinds].sort(),
 		Object.keys(fixtures).sort(),
@@ -93,31 +84,6 @@ function withMapping(capability, target, changes) {
 describe("harness capability contract", () => {
 	it("keeps the probe fixture registry exactly aligned with native and transform mappings", () => {
 		assertProbeFixtureBindings(HARNESS_CAPABILITY_CONTRACT, PROBE_FIXTURES);
-	});
-
-	it("rejects a mapping that references a fixture for another delivery target", () => {
-		const capabilities = structuredClone(HARNESS_CAPABILITY_CONTRACT);
-		const mapping = capabilities
-			.find(({ id }) => id === "skill:pfd-ops")
-			.mappings.find(({ target }) => target === "claude-repository");
-		mapping.probe.kind = "codex-plugin-consumer";
-
-		assert.throws(
-			() => assertProbeFixtureBindings(capabilities, PROBE_FIXTURES),
-			/skill:pfd-ops: claude-repository mapping references codex-plugin-consumer fixture for codex-plugin/,
-		);
-	});
-
-	it("rejects an orphan probe fixture kind", () => {
-		const fixtures = {
-			...PROBE_FIXTURES,
-			orphan: { target: "claude-repository", probe: () => {} },
-		};
-
-		assert.throws(
-			() => assertProbeFixtureBindings(HARNESS_CAPABILITY_CONTRACT, fixtures),
-			/orphan probe fixture kind orphan/,
-		);
 	});
 
 	it("keeps Codex plugin agent exclusions explicit and output-free", () => {

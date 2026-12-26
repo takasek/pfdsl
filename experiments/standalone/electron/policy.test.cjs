@@ -7,6 +7,7 @@ const svg =
 
 test("wraps the complete SVG with requested CSS pixel dimensions and no DTD", () => {
 	const html = pdfEnvelope(svg, 640, 480);
+	assert.match(html, /@page\s*\{[^}]*\bsize:\s*640px\s+480px\b/);
 	assert.match(html, /width:640px;height:480px/);
 	assert.match(html, /日本語の成果物/);
 	assert.match(html, /default-src 'none'/);

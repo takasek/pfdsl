@@ -36,7 +36,7 @@ Open PRは#1451（完了chain回収）、#361（記事計画）、#122（公開�
 | H04/H05：移動とhover非競合 | Connections中心更新、主図維持、text hover、#1448の実V smokeと独立シナリオ | A。旧hover pointer方式は仕様置換 | D：GUI-09/11/17/20/22 |
 | H06/H07：editor／Connections共通cue | `editor/src/preview.ts`、`preview-actions.test.ts` | A | D：GUI-11 |
 | H08/H09：寿命、再描画非再発火、view／色、reduced-motion | 同cue test、CSS reduced-motion、revision/disposeとpending requestId、#1448の成功／拒否probe | A | D：GUI-11/16 |
-| #1352 P01/P02：全文error、minimap排除と正常回復 | `preview-ux.test.ts`のparse/renderer例外、主図とminimap同時commit、hidden tab復帰 | A。制御例外をnative実測としない | D：GUI-18 |
+| #1352 P01/P02、#1570：全文error、旧図/minimapの読み取り専用保持、常設の帯と正常回復 | `preview-ux.test.ts`のparse/renderer例外、主図とminimap同時commit、hidden tab復帰、旧図の操作制限 | A。制御例外をnative実測としない | D：GUI-18 |
 | P03/P04：初回Fit、100%、倍率、Help、view保持 | `preview-ux.test.ts`、共有toolbar、両README、#1448 browser／V smoke | A | D：GUI-17 |
 | P05：定義labelと次metadata、W002、Undo | 共有`edit-navigation-contract.test.ts`、Monaco／VS Code adapter、#1450レビュー | A | D：GUI-19/28 |
 | P06：cloneからbuild／起動 | root／拡張README、`.vscode/launch.json`、`tasks.json`はworkspace rootから`make vscode-build`、正しいpackage `pfdsl` | B→A：本worktreeのsetup／workspace buildで対象空振りなしを確認。実F5は既存#1448 smokeと区別 | D：GUI-37 |
@@ -54,7 +54,8 @@ Open PRは#1451（完了chain回収）、#361（記事計画）、#122（公開�
 共有preview／近隣／cue／connector／作成位置の限定135件、拡張connector／controller13件、正規化と分割6件が成功した。
 Chrome probeは本番CSSと本番正規化部品を使い、800/900/1280/320px、sidebarなし／227px相当、本文100/200%、source10/50/90%の48ケースで文字領域・幅・Close／Escapeとfocus復帰を測った。
 代表幅36ケースが検収対象で、320pxの12ケースは限界の記録であり任意の極小幅への保証ではない。
-テストは`test/normalized-width-probe.mjs`を明示実行し、Chromeの場所は`PFDSL_PROBE_BROWSER`で指定できる。
+#1448の修正前6失敗と極小幅でのパネル幅26pxは、当時の分割幅を模した測定結果である。現在の実際の文書タブではプレビュー列に最小幅があり、Chromeで画面幅320pxの全12ケースと800px・source 90%の全4ケースを測ると、プレビュー列もパネルも260pxだった。
+リポジトリのルートで `make build` を済ませてから `node packages/standalone/test/normalized-width-probe.mjs` を実行すると、実際の文書タブでこの配置を検査できる。Chrome の場所は `PFDSL_PROBE_BROWSER` で指定できる。
 OS全体や個人設定は変更していない。
 
 ## 候補登録

@@ -63,6 +63,7 @@ const host = vi.hoisted(() => {
 		),
 		showInformationMessage: vi.fn(),
 		showWarningMessage: vi.fn(),
+		showErrorMessage: vi.fn(),
 		showQuickPick: vi.fn(async (items: unknown[]) => items[0]),
 		showTextDocument: vi.fn(
 			async (
@@ -490,6 +491,62 @@ it("does not open a hidden source for a preserveFocus nodeClick", async () => {
 	await panel.receive({ type: "nodeClick", nodeId: "a", preserveFocus: true });
 
 	expect(host.window.showTextDocument).not.toHaveBeenCalled();
+});
+
+it("acknowledges synchronization when the source is hidden", async () => {
+	const { open } = setup();
+	const panel = await open(document("hidden-sync"));
+	host.window.visibleTextEditors = [];
+	await panel.receive({
+		type: "nodeClick",
+		nodeId: "a",
+		preserveFocus: true,
+		syncId: 41,
+	});
+	expect(panel.messages.at(-1)).toEqual({
+		type: "nodeSyncComplete",
+		syncId: 41,
+	});
+});
+
+it.each([
+	{ reversed: false, cursors: 1 },
+	{ reversed: true, cursors: 1 },
+	{ reversed: false, cursors: 2 },
+])("acknowledges only a complete same-direction single selection ($reversed, $cursors)", async ({
+	reversed,
+	cursors,
+}) => {
+	const { open } = setup();
+	const doc = document("no-op-sync", "a >> p\n");
+	const panel = await open(doc);
+	const start = new host.api.Position(0, 0);
+	const end = new host.api.Position(0, 1);
+	const selection = {
+		anchor: reversed ? end : start,
+		active: reversed ? start : end,
+	};
+	host.window.visibleTextEditors = [
+		{
+			document: doc,
+			selection,
+			selections: Array.from({ length: cursors }, () => selection),
+			revealRange: vi.fn(),
+		} as unknown as vscode.TextEditor,
+	];
+	const count = panel.messages.length;
+	await panel.receive({
+		type: "nodeClick",
+		nodeId: "a",
+		preserveFocus: true,
+		syncId: 42,
+	});
+	if (reversed || cursors > 1) expect(panel.messages).toHaveLength(count);
+	else
+		expect(panel.messages.at(-1)).toEqual({
+			type: "nodeSyncComplete",
+			syncId: 42,
+		});
 });
 
 it("updates a visible source selection without reopening or activating it", async () => {
@@ -1305,6 +1362,19 @@ it.each([
 });
 
 describe("registered preview file navigation", () => {
+	it("reports an unresolved explicit artifact location without opening a local file", async () => {
+		const { open } = setup();
+		const doc = document(
+			"explicit-reference",
+			"---\nbaseRef: {source: repo, revision: main}\nartifact: {a: {location: plan.md}}\n---\na >> p -> b\n",
+		);
+		const panel = await open(doc);
+		await panel.receive({ type: "openLocation", nodeId: "a" });
+		expect(host.api.workspace.openTextDocument).not.toHaveBeenCalled();
+		expect(host.window.showErrorMessage).toHaveBeenCalledWith(
+			expect.stringMatching(/resolution context/),
+		);
+	});
 	it("resolves subflow openFile from the parent document and location from basePath", async () => {
 		const { open } = setup();
 		const doc = document(
@@ -1315,7 +1385,7 @@ describe("registered preview file navigation", () => {
 			{ document: doc, viewColumn: 1 },
 		] as vscode.TextEditor[];
 		const panel = await open(doc);
-		panel.receive({ type: "openFile", path: "child.pfdsl" });
+		panel.receive({ type: "openFile", nodeId: "p", path: "child.pfdsl" });
 		await vi.waitFor(() => {
 			expect(host.window.showTextDocument).toHaveBeenCalledWith(
 				expect.objectContaining({

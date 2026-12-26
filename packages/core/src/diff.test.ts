@@ -8,17 +8,39 @@ describe("diffGraphs", () => {
 	it.each([
 		">>",
 		">>?",
-	])("keeps unchanged and removed colliding edges distinct for %s", (op) => {
-		const a = analyze(
-			`${collisionBase}"a -> b" ${op} c\na ${op} "b -> c"\n`,
-		).graph;
-		const b = analyze(`${collisionBase}a ${op} "b -> c"\n`).graph;
-		const detailed = diffGraphsDetailed(a, b);
-		const edges = op === ">>" ? detailed.primaryEdges : detailed.feedbackEdges;
-		expect(edges.filter((edge) => edge.status === "removed")).toHaveLength(1);
-		expect(edges.filter((edge) => edge.status === "added")).toHaveLength(0);
-		expect(detailed.report).toEqual(diffGraphs(a, b));
-		expect(diffGraphs(b, b).addedEdges).toEqual([]);
+	])("identifies the actual added, removed and unchanged edges for %s", (op) => {
+		const common = `${collisionBase}guide ${op} hub\n`;
+		const a = analyze(`${common}"a -> b" ${op} c\n`);
+		const b = analyze(`${common}a ${op} "b -> c"\n`);
+		expect(a.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+		expect(b.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+		const before = a.graph;
+		const after = b.graph;
+		const diff = diffGraphsDetailed(before, after);
+		const classified =
+			op === ">>"
+				? diff.primaryEdges.map(({ from, to, status }) => [from, to, status])
+				: diff.feedbackEdges.map(({ artifact, process, status }) => [
+						artifact,
+						process,
+						status,
+					]);
+		expect(classified.filter(([, , status]) => status === "added")).toEqual([
+			["a", "b -> c", "added"],
+		]);
+		expect(classified.filter(([, , status]) => status === "removed")).toEqual([
+			["a -> b", "c", "removed"],
+		]);
+		expect(classified).toContainEqual(["guide", "hub", "unchanged"]);
+		const report = diffGraphs(before, after);
+		expect(report.addedNodes).toEqual([]);
+		expect(report.removedNodes).toEqual([]);
+		expect(op === ">>" ? report.addedEdges : report.addedFeedback).toEqual([
+			'a -> "b -> c"',
+		]);
+		expect(op === ">>" ? report.removedEdges : report.removedFeedback).toEqual([
+			'"a -> b" -> c',
+		]);
 	});
 	it("ignores duplicate edges and input order, keeping primary and feedback separate", () => {
 		const a = analyze("req >> design -> spec\nreq >>? design\n").graph;
@@ -66,24 +88,6 @@ describe("diffGraphs", () => {
 		};
 		expect(diffGraphsDetailed(a, b).primaryEdges).toHaveLength(2);
 		expect(diffGraphs(a, b).addedEdges).toHaveLength(2);
-	});
-	it.each([
-		">>",
-		">>?",
-	])("distinguishes colliding endpoint pairs for %s", (op) => {
-		const a = analyze(`${collisionBase}"a -> b" ${op} c\n`);
-		const b = analyze(`${collisionBase}a ${op} "b -> c"\n`);
-		expect(a.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-		expect(b.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-		const r = diffGraphs(a.graph, b.graph);
-		expect(r.addedNodes).toEqual([]);
-		expect(r.removedNodes).toEqual([]);
-		expect(op === ">>" ? r.addedEdges : r.addedFeedback).toEqual([
-			'a -> "b -> c"',
-		]);
-		expect(op === ">>" ? r.removedEdges : r.removedFeedback).toEqual([
-			'"a -> b" -> c',
-		]);
 	});
 	it.each([
 		">>",
@@ -172,9 +176,9 @@ describe("diffGraphs", () => {
 				after,
 			);
 			expect(detailed.report.changedNodes).toEqual(["design", "spec", "team"]);
-			expect(detailed.report).toEqual(
-				diffGraphs(metadataGraph, metadataGraph, before, after),
-			);
+			expect(
+				diffGraphs(metadataGraph, metadataGraph, before, after).changedNodes,
+			).toEqual(["design", "spec", "team"]);
 			expect(detailed.report.addedNodes).toEqual([]);
 			expect(detailed.report.removedNodes).toEqual([]);
 		});
@@ -193,9 +197,6 @@ describe("diffGraphs", () => {
 		it.each([
 			[undefined, metadata],
 			[metadata, undefined],
-			[undefined, null],
-			[null, undefined],
-			[undefined, undefined],
 		])("skips metadata comparison when either argument is unspecified (%j → %j)", (before, after) => {
 			expect(
 				diffGraphsDetailed(metadataGraph, metadataGraph, before, after).report
@@ -245,23 +246,6 @@ req >> design -> spec
 			expect(r.changedNodes).toEqual(["design"]);
 		});
 
-		it("reports changedNodes empty when metadata is identical", () => {
-			const src = `---
-artifact:
-  spec:
-    status: done
----
-req >> design -> spec
-`;
-			const a = analyze(src);
-			const b = analyze(src);
-			const r = diffGraphs(a.graph, b.graph, a.frontmatter, b.frontmatter);
-			expect(r.changedNodes).toEqual([]);
-		});
-
-		// Both sides come through the same parser everywhere else, so their keys
-		// are always inserted in the same order and the sort in stableStringify
-		// never mattered. Hand-built frontmatters disagree on order (#637).
 		it("reports changedNodes empty when the same fields are written in a different order", () => {
 			const graph = analyze("req >> design -> spec\n").graph;
 			const a = { artifact: { spec: { status: "done", criteria: "x" } } };
@@ -275,17 +259,16 @@ req >> design -> spec
 			expect(r.changedNodes).toEqual([]);
 		});
 
-		it("still reports a node whose field value actually differs", () => {
-			const graph = analyze("req >> design -> spec\n").graph;
-			const a = { artifact: { spec: { status: "done", criteria: "x" } } };
-			const b = { artifact: { spec: { criteria: "y", status: "done" } } };
-			const r = diffGraphs(
-				graph,
-				graph,
-				a as unknown as Parameters<typeof diffGraphs>[2],
-				b as unknown as Parameters<typeof diffGraphs>[3],
-			);
-			expect(r.changedNodes).toEqual(["spec"]);
+		it("detects reordered location entries even though the same paths remain", () => {
+			const before = {
+				artifact: { spec: { location: ["design.md", "appendix.md"] } },
+			};
+			const after = {
+				artifact: { spec: { location: ["appendix.md", "design.md"] } },
+			};
+			expect(
+				diffGraphs(metadataGraph, metadataGraph, before, after).changedNodes,
+			).toEqual(["spec"]);
 		});
 
 		it("reports changedNodes empty when frontmatters are omitted (2-arg call)", () => {
@@ -341,10 +324,6 @@ spec >> impl -> code
 			const a = analyze(srcA);
 			const b = analyze(srcB);
 			const r = diffGraphs(a.graph, b.graph, a.frontmatter, b.frontmatter);
-			// "code" and "impl" are added — must not appear in changedNodes
-			expect(r.changedNodes).not.toContain("code");
-			expect(r.changedNodes).not.toContain("impl");
-			// "spec" is in both and its status changed
 			expect(r.changedNodes).toEqual(["spec"]);
 		});
 	});

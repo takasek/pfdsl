@@ -1,4 +1,4 @@
-// Run explicitly after build. This checks Chromium geometry, not native WebKit acceptance.
+// Run after build to check Chromium geometry and editor interactions.
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -17,9 +17,13 @@ const server = await createServer({
 	plugins: [
 		{
 			name: "usability-workspace-fixtures",
-			transform(code, id) {
-				if (id === join(root, "src/main.ts"))
-					return `${code}\nwindow.usabilityWorkspace = { open: openDocument, active: () => active?.tab, tabs: () => [...opened].map(entry => entry.tab) };`;
+			transformIndexHtml: {
+				order: "pre",
+				handler(html, context) {
+					return context.originalUrl?.includes("workspace-fixture")
+						? html.replace("/src/main.ts", "/test/helpers/browser-entry.mjs")
+						: html;
+				},
 			},
 		},
 	],
@@ -62,13 +66,13 @@ try {
 			await page.getByRole("button", { name: "Fit", exact: true }).click();
 	}
 	console.log("PASS overflowing tabs and trusted Ctrl+Tab events");
-	await page.goto(server.resolvedUrls.local[0]);
 	// Inject file receipts at the host boundary; keep the real workspace and Monaco.
 	// This does not exercise the native file chooser or filesystem.
-	await page.evaluate(() => {
+	await page.goto(`${server.resolvedUrls.local[0]}?workspace-fixture`);
+	await page.evaluate(async () => {
 		for (const [index, folder] of ["red", "blue"].entries()) {
 			const source = `# ${folder}\n# navigation\na >> p -> b\n`;
-			window.usabilityWorkspace.open("flow.pfdsl", source, {
+			await window.usabilityWorkspace.open({
 				id: index + 1,
 				path: `/work/${folder}/shared/flow.pfdsl`,
 				source,
@@ -152,14 +156,26 @@ try {
 	await page.locator(".reference-comparison").waitFor();
 	for (const width of [1180, 898]) {
 		await page.setViewportSize({ width, height: 812 });
-		for (const ratio of [0.5, 0.7, 0.9]) {
-			await page.evaluate(
-				(ratio) =>
-					document
-						.querySelector(".document")
-						.style.setProperty("--source-ratio", ratio),
-				ratio,
-			);
+		for (const ratio of [0.1, 0.5, 0.7, 0.9]) {
+			const panes = await page
+				.locator(".document")
+				.evaluate((workspace, ratio) => {
+					workspace.style.setProperty("--source-ratio", ratio);
+					const bounds = (selector) =>
+						workspace.querySelector(selector).getBoundingClientRect();
+					return {
+						editor: bounds(".editor").width,
+						divider: bounds(".workspace-divider").width,
+						preview: bounds(".preview-column").width,
+						overflow:
+							bounds(".preview-column").right -
+							workspace.getBoundingClientRect().right,
+					};
+				}, ratio);
+			assert.equal(panes.divider, 6);
+			if (ratio === 0.1) assert.equal(panes.editor, 440);
+			if (ratio === 0.9) assert.equal(panes.preview, 260);
+			assert.ok(panes.overflow <= 1, "both panes fit the workspace");
 			const diff = await page.locator("#diff-panel").boundingBox();
 			const banner = await page.locator(".reference-comparison").boundingBox();
 			assert.ok(
@@ -196,7 +212,7 @@ try {
 		}
 	}
 	console.log(
-		"PASS comparison and normalized edges geometry at 1180/898px, 50/70/90% source",
+		"PASS pane limits, comparison and normalized edges geometry at 1180/898px, 10/50/70/90% source",
 	);
 	await page.evaluate(() => {
 		window.usabilityTab.setSource(
@@ -280,6 +296,13 @@ try {
 	assert.match(
 		await page.locator(".monaco-hover").textContent(),
 		/Checksums match/,
+	);
+	assert.deepEqual(
+		await page
+			.locator(".monaco-hover thead > tr > th")
+			.evaluateAll((cells) => cells.map((cell) => cell.getAttribute("role"))),
+		["columnheader", "columnheader"],
+		"the real hover exposes explicit column roles",
 	);
 	const screenshot = join(
 		mkdtempSync(join(tmpdir(), "pfdsl-usability-")),

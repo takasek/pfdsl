@@ -19,7 +19,7 @@ async function waitFor(predicate) {
 	assert.fail("Document preview did not finish rendering");
 }
 
-test("standalone document host disposal blocks pending snapshots and queued editor repaint without affecting the next document", async () => {
+test("standalone document host disposal blocks pending snapshots and queued editor repaint without affecting the next document", async (t) => {
 	const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 	const temporary = mkdtempSync(join(packageRoot, "node_modules/.lifecycle-"));
 	const output = join(temporary, "document-tab.mjs");
@@ -105,6 +105,32 @@ export async function processSnapshot(...args) {
 		first.activate();
 		assert.equal(first.getDiagnosticsSummary(), "Checking…");
 		await waitFor(() => first.container.querySelector("#inner svg"));
+		await t.test(
+			"document view capability follows Fit independently of Connections",
+			() => {
+				const fit = first.container.querySelector("#fit-graph");
+				const connections = first.container.querySelector(
+					"#node-actions-toggle",
+				);
+				const previous = {
+					fit: fit.disabled,
+					connections: connections.disabled,
+				};
+				try {
+					fit.disabled = false;
+					connections.disabled = true;
+					assert.equal(first.canDiagram(), false);
+					assert.equal(first.canViewDiagram?.(), true);
+					fit.disabled = true;
+					connections.disabled = false;
+					assert.equal(first.canDiagram(), true);
+					assert.equal(first.canViewDiagram(), false);
+				} finally {
+					fit.disabled = previous.fit;
+					connections.disabled = previous.connections;
+				}
+			},
+		);
 		assert.notEqual(first.getDiagnosticsSummary(), "Checking…");
 		const oldEditor = instances.at(-1);
 		oldEditor.model.source =
@@ -114,16 +140,36 @@ export async function processSnapshot(...args) {
 		assert.doesNotMatch(first.getDiagnosticsSummary(), /1 warnings|1 errors/);
 		oldEditor.model.source =
 			"---\nartifact:\n  b: {label: B, criteria: Ready}\n---\na >> p -> b\n";
+		const previousSummary = first.getDiagnosticsSummary();
 		oldEditor.callbacks.onDidChangeModelContent();
-		assert.equal(first.getDiagnosticsSummary(), "Checking…");
+		assert.equal(first.getDiagnosticsSummary(), previousSummary);
 		await waitFor(
 			() =>
 				first.getDiagnosticsSummary().includes("0 warnings") ||
 				first.getDiagnosticsSummary() === "No problems",
 		);
-		oldEditor.model.source = "---\nextends: delayed.yaml\n---\na >> p -> b\n";
+		oldEditor.model.source =
+			"---\nartifact:\n  b: {label: B}\n---\na >> p -> b\n";
 		oldEditor.callbacks.onDidChangeModelContent();
-		assert.equal(first.getDiagnosticsSummary(), "Checking…");
+		await waitFor(() => first.getProblemCount() === 1);
+		oldEditor.model.source = "---\nextends: delayed.yaml\n---\na >> p -> b\n";
+		const completedSummary = first.getDiagnosticsSummary();
+		oldEditor.callbacks.onDidChangeModelContent();
+		assert.equal(first.getDiagnosticsSummary(), completedSummary);
+		assert.equal(first.areDiagnosticsCurrent(), false);
+		assert.notDeepEqual(
+			markerCalls.filter((call) => call.model === oldEditor.model).at(-1)
+				.markers,
+			[],
+			"a pending refresh keeps the previous revision's editor markers visible",
+		);
+		oldEditor.triggerCalls.length = 0;
+		first.command("first-problem");
+		assert.deepEqual(
+			oldEditor.triggerCalls,
+			[],
+			"the first-problem command does not navigate while its markers are stale",
+		);
 		await waitFor(() => finishRead);
 		const pendingSnapshot = snapshotCalls.at(-1);
 		assert.equal(pendingSnapshot.finished, false);

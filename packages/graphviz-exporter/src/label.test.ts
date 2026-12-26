@@ -43,8 +43,15 @@ describe("wrapLabel", () => {
 		expect(wrapLabel("short", 1000)).toBe("short");
 	});
 
-	it("breaks at a space and consumes it, since the newline replaces it", () => {
-		expect(wrapLabel("alpha beta", 40)).toBe("alpha\nbeta");
+	it("replaces only the space at the line break", () => {
+		expect(wrapLabel("one two three", 50)).toBe("one two\nthree");
+	});
+
+	it("preserves leading and repeated spaces around word breaks", () => {
+		const text = "  one two  three";
+		const wrapped = wrapLabel(text, 50);
+		expect(wrapped).toContain("\n");
+		expect(wrapped.replaceAll("\n", " ")).toBe(text);
 	});
 
 	it("splits a token with no break opportunity rather than overflowing", () => {
@@ -77,35 +84,28 @@ describe("wrapLabel", () => {
 			expect(wrapped).not.toMatch(/v0\.0\n/);
 			expect(withoutBreaks(wrapped)).toContain("v0.0.8");
 		});
-
-		it("keeps an opening parenthesis with its line instead of dropping it", () => {
-			const wrapped = wrapLabel(
-				"externalStakeholders フィールド仕様案 (#97)",
-				130,
-			);
-			expect(withoutBreaks(wrapped)).toContain("(#97)");
-		});
 	});
 
 	describe("Japanese line-breaking rules", () => {
-		it("does not start a line with a closing punctuation mark", () => {
-			const wrapped = wrapLabel(
-				"設計する、実装する。テストする、リリースする",
-				60,
-			);
-			for (const line of wrapped.split("\n")) {
-				expect(line[0]).not.toMatch(/[、。）」』】！？]/);
-			}
-		});
-
-		it("does not break right after an opening bracket", () => {
-			const wrapped = wrapLabel(
-				"レビュー（差分の確認と承認）を実施してからリリースする",
-				60,
-			);
-			for (const line of wrapped.split("\n")) {
-				expect(line.at(-1)).not.toMatch(/[（「『【{[]/);
-			}
+		it.each([
+			["設計、実装", 28],
+			["図（原案）", 28],
+			["図（原案）", 42],
+			["案「【原稿】」続", 28],
+			["（（原案））続", 14],
+			["図（ X案）", 35],
+			["図（案） （改訂）", 25],
+			["図[A]  図", 20],
+			["図[A] ", 20],
+			["設計（案）?続", 50],
+			["図（𠮷田）", 14],
+		] as const)("wraps %s at width %i without detaching punctuation", (text, width) => {
+			const wrapped = wrapLabel(text, width);
+			expect(wrapped).toContain("\n");
+			expect([...wrapped].filter((char) => char !== "\n")).toEqual([...text]);
+			expect(wrapped).not.toMatch(/\n[、）」】?\]]/u);
+			expect(wrapped).not.toMatch(/[[（「【]\s*\n/u);
+			expect(wrapped.split("\n").map((line) => line.trim())).not.toContain("");
 		});
 
 		it("prefers a later break over one that would leave a very short line", () => {

@@ -79,7 +79,7 @@ test('CLI reads actual result files, detects later tampering, and writes nothing
   const pre = { ...snapshot(source, context.ready, { 'result.txt': hash('before') }), modelPath: 'roadmap.pfdsl', outputPaths: context.outputPaths };
   writeFileSync(join(dir, 'roadmap.pfdsl'), after.modelSource);
   writeFileSync(join(dir, 'result.txt'), 'after');
-  const result = captureResult(pre, dir);
+  const result = snapshot(after.modelSource, [], { 'result.txt': hash('after') });
   const evidence = { ...completed(), versions: pre.versions, resultVersions: result.versions };
   writeFileSync(join(dir, 'snapshot.json'), JSON.stringify(pre));
   writeFileSync(join(dir, 'evidence.json'), JSON.stringify(evidence));
@@ -108,7 +108,7 @@ test('preparation writes a new trial directory and refuses to replace it', () =>
   mkdirSync(join(target, 'packages/cli'), { recursive: true });
   symlinkSync(join(root, 'packages/cli/dist'), join(target, 'packages/cli/dist'));
   writeFileSync(join(target, '.pfdsl/roadmap.pfdsl'), source);
-  writeFileSync(join(target, 'result.txt'), 'before');
+  writeFileSync(join(target, 'result.txt'), Buffer.from([0x00, 0x80, 0xff]));
   execFileSync('git', ['init', target], { stdio: 'ignore' });
   execFileSync('git', ['-C', target, '-c', 'user.name=E0 Test', '-c', 'user.email=e0@example.invalid', 'commit', '--allow-empty', '-m', 'test: initialize capture fixture'], { stdio: 'ignore' });
   const prepare = fileURLToPath(new URL('./prepare.mjs', import.meta.url));
@@ -122,7 +122,7 @@ test('preparation writes a new trial directory and refuses to replace it', () =>
   const saved = readFileSync(join(output, 'snapshot.json'), 'utf8');
   const pinned = JSON.parse(saved);
   assert.equal(pinned.modelPath, '.pfdsl/roadmap.pfdsl');
-  assert.equal(pinned.artifacts['result.txt'].length, 64);
+  assert.equal(pinned.artifacts['result.txt'], '5240672d7b51756b829ad0ef8d9468b7a078afa2f410484fd3892dab47becb72');
   assert.equal(pinned.artifacts['new.txt'], null);
   assert.equal(pinned.processId, capturePlan.processId);
   assert.equal(pinned.requiresResult, true);
@@ -136,9 +136,7 @@ test('preparation writes a new trial directory and refuses to replace it', () =>
   assert.match(stopped.stderr, /not ready/);
  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
-test('accepts matching versions and supplied CLI ready', () => assert.deepEqual(checkEvidence(valid(), context), []));
 test('rejects nonexistent process', () => assert.ok(checkEvidence({ ...valid(), processId: 'missing' }, context).includes('PROCESS_MISSING')));
-test('rejects input blocked by the actual CLI ready set', () => assert.ok(checkEvidence(valid(), { ...context, ready: [] }).includes('NOT_READY')));
 test('rejects version mismatch', () => assert.ok(checkEvidence({ ...valid(), versions: { ...context.versions, model: 'old' } }, context).includes('VERSION_MISMATCH')));
 test('rejects missing criteria', () => {
  const noCriteria = snapshot(source.replace(', criteria: Observable result', ''), context.ready, {});
@@ -174,7 +172,7 @@ test('existing CLI accepts done input and rejects unfinished input', () => {
    assert.equal(actual.ok,true);
    const current = snapshot(model,actual.ready,{'result.txt':'abc'});
    const errors = checkEvidence({...valid(),versions:current.versions},current);
-   assert.equal(errors.includes('NOT_READY'),blocked);
+   assert.deepEqual(errors, blocked ? ['NOT_READY'] : []);
   }
   writeFileSync(file,source.replace('Input, status: done','Input'));
   const legacy = JSON.parse(execFileSync(process.execPath,[cli,'status','ready',file,'--json'],{encoding:'utf8'}));

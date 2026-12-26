@@ -1,75 +1,58 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { analyze, buildGraph, normalizeDocument, parse } from "@pfdsl/core";
-import { exportDiffDot } from "@pfdsl/graphviz-exporter";
+import { analyze } from "@pfdsl/core";
 import { describe, expect, it } from "vitest";
 import { renderDiff, renderDotToSvg, renderGraph } from "./index.js";
-
-function buildFromSource(src: string) {
-	const { document, frontmatter } = parse(src);
-	const { edges, nodeKinds } = normalizeDocument(document, frontmatter);
-	const graph = buildGraph(edges, nodeKinds);
-	return { graph, frontmatter };
-}
 
 const samplesDir = resolve(
 	dirname(fileURLToPath(import.meta.url)),
 	"../../../docs/samples",
 );
 
-describe("preview-engine", () => {
-	it("renderGraph format=dot returns DOT", async () => {
-		const { graph, frontmatter } = buildFromSource("req >> design -> spec\n");
-		const out = await renderGraph(graph, frontmatter, { format: "dot" });
-		expect(out.startsWith("digraph PFDSL {")).toBe(true);
+describe("renderGraph", () => {
+	const { graph, frontmatter } = analyze("req >> design -> spec\n");
+
+	it("renders the graph's edges as DOT", async () => {
+		const dot = await renderGraph(graph, frontmatter, { format: "dot" });
+		expect(dot).toContain('"req" -> "design"');
+		expect(dot).toContain('"design" -> "spec"');
 	});
 
-	it("renderGraph default returns SVG", async () => {
-		const { graph, frontmatter } = buildFromSource("req >> design -> spec\n");
+	it("renders the graph's nodes as SVG by default", async () => {
 		const svg = await renderGraph(graph, frontmatter);
-		expect(svg).toContain("<svg");
-		expect(svg).toContain("</svg>");
-	});
-
-	it("renderDotToSvg renders raw DOT", async () => {
-		const svg = await renderDotToSvg("digraph G { a -> b }");
-		expect(svg).toContain("<svg");
+		expect(svg).toContain("<title>req</title>");
+		expect(svg).toContain("<title>spec</title>");
 	});
 });
 
 describe("renderDiff", () => {
-	it("format=dot returns same string as exportDiffDot", async () => {
-		const a = analyze("req >> design -> spec\n");
-		const b = analyze("req >> design -> spec\nnewnode >> design\n");
-		const expected = exportDiffDot(
-			a.graph,
-			a.frontmatter,
-			b.graph,
-			b.frontmatter,
-		);
-		const result = await renderDiff(
-			a.graph,
-			a.frontmatter,
-			b.graph,
-			b.frontmatter,
+	const before = analyze("old >> design -> spec\n");
+	const after = analyze("new >> design -> spec\n");
+
+	it("marks removed and added edges in DOT", async () => {
+		const dot = await renderDiff(
+			before.graph,
+			before.frontmatter,
+			after.graph,
+			after.frontmatter,
 			{ format: "dot" },
 		);
-		expect(result).toBe(expected);
-		expect(result.startsWith("digraph PFDSL {")).toBe(true);
+		expect(dot).toContain('"old" -> "design" [color="#dc3545"');
+		expect(dot).toContain('"new" -> "design" [color="#28a745"');
 	});
 
-	it("format=svg resolves to a string containing <svg", async () => {
-		const a = analyze("req >> design -> spec\n");
-		const b = analyze("req >> design -> spec\nnewnode >> design\n");
+	it("shows nodes from both revisions and omits unaffected nodes in SVG", async () => {
 		const svg = await renderDiff(
-			a.graph,
-			a.frontmatter,
-			b.graph,
-			b.frontmatter,
+			before.graph,
+			before.frontmatter,
+			after.graph,
+			after.frontmatter,
 			{ format: "svg" },
 		);
-		expect(svg).toContain("<svg");
+		expect(svg).toContain("<title>old</title>");
+		expect(svg).toContain("<title>new</title>");
+		expect(svg).not.toContain("<title>spec</title>");
 	});
 });
 

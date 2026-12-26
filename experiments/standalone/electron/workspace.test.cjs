@@ -18,10 +18,14 @@ function fixture(t) {
 
 test("lists only the requested corpus and reads normalized relative paths", (t) => {
 	const { root, workspace } = fixture(t);
+	fs.writeFileSync(path.join(root, ".pfdsl/pipeline.pfdsl"), "pipeline");
+	fs.writeFileSync(path.join(root, ".pfdsl/workflow.pfdsl"), "workflow");
 	fs.writeFileSync(path.join(root, ".pfdsl/other.pfdsl"), "ignored");
 	fs.writeFileSync(path.join(root, "docs/samples/readme.md"), "ignored");
 	assert.deepEqual(workspace.documents(), [
+		{ path: ".pfdsl/pipeline.pfdsl", name: "pipeline.pfdsl" },
 		{ path: ".pfdsl/roadmap.pfdsl", name: "roadmap.pfdsl" },
+		{ path: ".pfdsl/workflow.pfdsl", name: "workflow.pfdsl" },
 		{ path: "docs/samples/a.pfdsl", name: "a.pfdsl" },
 	]);
 	assert.equal(workspace.read("docs/samples/../samples/a.pfdsl"), "original");

@@ -1,118 +1,105 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-
+import { test } from "node:test";
 import { runDocExamplesCheck } from "./doc-examples-steps.mjs";
 
-describe("runDocExamplesCheck", () => {
-	it("exits 0 with 'checked 0 block(s)' and 'OK' when there are no pfdsl blocks", () => {
-		const result = runDocExamplesCheck({
-			files: ["a.md"],
-			readFile: () => "just prose",
-			exec: () => {
-				throw new Error("exec must not be called with no blocks");
-			},
-		});
-		assert.equal(result.exitCode, 0);
-		assert.deepEqual(result.messages, [
-			{
-				stream: "log",
-				text: "check-doc-examples: checked 0 block(s) across 1 file(s)",
-			},
-			{ stream: "log", text: "check-doc-examples: OK" },
-		]);
+test("succeeds when no document has an example to validate", () => {
+	const { exitCode, messages } = runDocExamplesCheck({
+		files: ["intro.md"],
+		readFile: () => "Welcome",
+		exec: () => assert.fail("no example to check"),
 	});
+	assert.equal(exitCode, 0);
+	assert.ok(
+		messages.some(
+			({ stream, text }) => stream === "log" && /0 block.*1 file/.test(text),
+		),
+	);
+});
 
-	it("exits 1 immediately when a file cannot be read, without a summary line", () => {
-		const result = runDocExamplesCheck({
-			files: ["missing.md"],
-			readFile: () => {
-				throw new Error("ENOENT: no such file");
-			},
-			exec: () => ({ status: 0 }),
-		});
-		assert.equal(result.exitCode, 1);
-		assert.deepEqual(result.messages, [
-			{
-				stream: "error",
-				text: "Error reading missing.md: ENOENT: no such file",
-			},
-		]);
+test("validates every example and ignores files without examples", () => {
+	const texts = {
+		"intro.md": "Welcome",
+		"guide.md": "```pfdsl\na >> b\n```\n```pfdsl\nb -> c\n```",
+	};
+	const checked = [];
+	const result = runDocExamplesCheck({
+		files: Object.keys(texts),
+		readFile: (path) => texts[path],
+		exec: ({ content }) => {
+			checked.push(content);
+			return { status: 0 };
+		},
 	});
+	assert.deepEqual(checked, ["a >> b", "b -> c"]);
+	assert.equal(result.exitCode, 0);
+	assert.ok(
+		result.messages.some(
+			({ stream, text }) => stream === "log" && /2 block.*2 file/.test(text),
+		),
+	);
+});
 
-	it("runs exec once per extracted block and counts them into the summary", () => {
-		const calls = [];
-		const result = runDocExamplesCheck({
-			files: ["a.md"],
-			readFile: () =>
-				["```pfdsl", "a: {}", "```", "```pfdsl", "b: {}", "```"].join("\n"),
-			exec: (block) => {
-				calls.push(block.content);
-				return { status: 0 };
-			},
-		});
-		assert.deepEqual(calls, ["a: {}", "b: {}"]);
-		assert.equal(result.exitCode, 0);
-		assert.ok(
-			result.messages.some((m) => m.text.includes("checked 2 block(s)")),
-		);
+test("identifies an unreadable file and the underlying error", () => {
+	const result = runDocExamplesCheck({
+		files: ["missing.md"],
+		readFile: () => {
+			throw new Error("ENOENT");
+		},
+		exec: () => assert.fail("no example could be read"),
 	});
+	assert.equal(result.exitCode, 1);
+	const errors = result.messages
+		.filter(({ stream }) => stream === "error")
+		.map(({ text }) => text)
+		.join("\n");
+	assert.match(errors, /missing\.md/);
+	assert.match(errors, /ENOENT/);
+});
 
-	it("counts a nonzero exec status as a failure and prints its stdout/stderr", () => {
-		const result = runDocExamplesCheck({
-			files: ["a.md"],
-			readFile: () => ["```pfdsl", "broken", "```"].join("\n"),
-			exec: () => ({
-				status: 1,
-				stdout: "diagnostic output",
-				stderr: "stderr output",
-			}),
-		});
-		assert.equal(result.exitCode, 1);
-		assert.deepEqual(result.messages, [
-			{ stream: "error", text: "a.md:1: pfdsl block check FAILED" },
-			{ stream: "stdout", text: "diagnostic output" },
-			{ stream: "stderr", text: "stderr output" },
-			{
-				stream: "log",
-				text: "check-doc-examples: checked 1 block(s) across 1 file(s)",
-			},
-			{ stream: "error", text: "1 block(s) failed." },
-		]);
+test("reports both failed blocks at their source lines and forwards their diagnostics", () => {
+	const texts = {
+		"a.md": "# Guide\n```pfdsl\nfirst bad example\n```",
+		"b.md": "```pfdsl\na >> b\n```\n\n```pfdsl\nsecond bad example\n```",
+	};
+	const results = {
+		"first bad example": {
+			status: 1,
+			stdout: "first detail",
+			stderr: "first cause",
+		},
+		"a >> b": { status: 0 },
+		"second bad example": { status: 1, stderr: "second cause" },
+	};
+	const { exitCode, messages } = runDocExamplesCheck({
+		files: Object.keys(texts),
+		readFile: (path) => texts[path],
+		exec: ({ content }) => results[content],
 	});
-
-	it("omits empty stdout/stderr from the messages on failure", () => {
-		const result = runDocExamplesCheck({
-			files: ["a.md"],
-			readFile: () => ["```pfdsl", "broken", "```"].join("\n"),
-			exec: () => ({ status: 1, stdout: "", stderr: "" }),
-		});
-		assert.deepEqual(result.messages, [
-			{ stream: "error", text: "a.md:1: pfdsl block check FAILED" },
-			{
-				stream: "log",
-				text: "check-doc-examples: checked 1 block(s) across 1 file(s)",
-			},
-			{ stream: "error", text: "1 block(s) failed." },
-		]);
-	});
-
-	it("aggregates blocks and failures across multiple files", () => {
-		const texts = {
-			"a.md": ["```pfdsl", "ok: {}", "```"].join("\n"),
-			"b.md": ["```pfdsl", "broken", "```"].join("\n"),
-		};
-		const result = runDocExamplesCheck({
-			files: ["a.md", "b.md"],
-			readFile: (file) => texts[file],
-			exec: (block) =>
-				block.filePath === "b.md" ? { status: 1 } : { status: 0 },
-		});
-		assert.equal(result.exitCode, 1);
-		assert.ok(
-			result.messages.some((m) =>
-				m.text.includes("checked 2 block(s) across 2 file(s)"),
-			),
-		);
-		assert.ok(result.messages.some((m) => m.text === "1 block(s) failed."));
-	});
+	assert.equal(exitCode, 1);
+	const details = [];
+	for (const { stream, text } of messages) {
+		if (stream === "stdout" || stream === "stderr")
+			details.push([stream, text]);
+		if (stream === "error") {
+			const location = text.match(/\b[\w.-]+\.md:\d+\b/);
+			if (location) details.push(["error", location[0]]);
+		}
+	}
+	assert.deepEqual(details, [
+		["error", "a.md:2"],
+		["stdout", "first detail"],
+		["stderr", "first cause"],
+		["error", "b.md:5"],
+		["stderr", "second cause"],
+	]);
+	assert.ok(
+		messages.some(
+			({ stream, text }) => stream === "error" && /2 block.*failed/.test(text),
+		),
+	);
+	assert.ok(
+		messages.some(
+			({ stream, text }) => stream === "log" && /3 block.*2 file/.test(text),
+		),
+	);
 });

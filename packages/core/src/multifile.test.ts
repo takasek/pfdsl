@@ -101,14 +101,25 @@ describe("resolveRefPath", () => {
 		});
 	});
 
-	it("rejects an absolute path (§2.9.2)", () => {
+	it.each([
+		["a drive-qualified path", "C:\\share\\x.pfdsl"],
+		["a forward-slash drive path", "d:/share/x.pfdsl"],
+		["a UNC share", "\\\\server\\share\\x.pfdsl"],
+	])("rejects %s as absolute ([[SPEC_interfile_references]])", (_label, ref) => {
+		expect(resolveRefPath("/proj/a/main.pfdsl", ref)).toEqual({
+			ok: false,
+			reason: "absolute",
+		});
+	});
+
+	it("rejects an absolute path ([[SPEC_interfile_references]])", () => {
 		expect(resolveRefPath("/proj/a/main.pfdsl", "/abs/x.pfdsl")).toEqual({
 			ok: false,
 			reason: "absolute",
 		});
 	});
 
-	it("rejects a URL (§2.9.2)", () => {
+	it("rejects a URL ([[SPEC_interfile_references]])", () => {
 		expect(resolveRefPath("/proj/a/main.pfdsl", "https://x/y.pfdsl")).toEqual({
 			ok: false,
 			reason: "url",
@@ -140,6 +151,8 @@ describe("loadSubflowGraph", () => {
 	// was reached only through extends:, never through subflow: (#638).
 	it.each([
 		["an absolute path", "/abs/child.pfdsl", "absolute"],
+		["a drive-qualified path", "C:\\abs\\child.pfdsl", "absolute"],
+		["a UNC share", "\\\\server\\share\\child.pfdsl", "absolute"],
 		["a URL", "https://example.com/child.pfdsl", "url"],
 	])("reports %s in subflow: as V021 and keeps loading", (_name, ref, reason) => {
 		const docs = makeLoad({
@@ -177,7 +190,7 @@ describe("loadSubflowGraph", () => {
 		expect(result.diagnostics).toEqual([]);
 	});
 
-	it("reports a missing subflow path as an error (§15.11)", () => {
+	it("reports a missing subflow path as an error ([[SPEC_subflow_boundary_constraint]])", () => {
 		const docs = makeLoad({
 			"/p/main.pfdsl": {
 				frontmatter: { process: { P: { subflow: "./gone.pfdsl" } } },
@@ -191,7 +204,7 @@ describe("loadSubflowGraph", () => {
 		});
 	});
 
-	it("reports a self-referential subflow as a cycle error (§15.11)", () => {
+	it("reports a self-referential subflow as a cycle error ([[SPEC_subflow_boundary_constraint]])", () => {
 		const docs = makeLoad({
 			"/p/self.pfdsl": {
 				frontmatter: { process: { P: { subflow: "./self.pfdsl" } } },
@@ -201,7 +214,7 @@ describe("loadSubflowGraph", () => {
 		expect(result.diagnostics.some((d) => d.code === "V022")).toBe(true);
 	});
 
-	// §16: one diagnostic per independent cycle, never just the first.
+	// the diagnostic code table: one diagnostic per independent cycle, never just the first.
 	it("reports both disjoint subflow cycles, not only the first", () => {
 		const docs = makeLoad({
 			"/p/a.pfdsl": {
@@ -327,7 +340,7 @@ describe("loadSubflowGraph", () => {
 		]);
 	});
 
-	it("reports a multi-hop subflow cycle (a->b->c->a) (§15.11)", () => {
+	it("reports a multi-hop subflow cycle (a->b->c->a) ([[SPEC_subflow_boundary_constraint]])", () => {
 		const docs = makeLoad({
 			"/p/a.pfdsl": {
 				frontmatter: { process: { P: { subflow: "./b.pfdsl" } } },
@@ -404,7 +417,7 @@ describe("computeOpenInputs", () => {
 		expect(computeOpenInputs(edges)).toEqual(new Set(["a"]));
 	});
 
-	it("artifact with no producer consumed ONLY by feedback is NOT an open input (§2.9.3 symmetric feedback exclusion)", () => {
+	it("artifact with no producer consumed ONLY by feedback is NOT an open input ([[SPEC_subflow_expansion]] symmetric feedback exclusion)", () => {
 		// x >>? P  (x has no producer and only a feedback consumer)
 		// x is a cross-cutting loop element, not part of the boundary contract
 		const edges: NormalizedEdge[] = [
@@ -568,6 +581,45 @@ describe("validateSubflowBoundary", () => {
 		expect(diags.some((d) => d.code === "V032")).toBe(true);
 	});
 
+	// [[SPEC_subflow_boundary_constraint]] assigns non-injectivity to V032 and a non-surjective effective
+	// map to V034 (#1599). Pinning the whole code list fixes which code each
+	// condition gets, and that V032 suppresses the V034 its collision causes.
+	it("M4b — non-injective map that also leaves a child ID unmapped → V032 alone", () => {
+		const diags = validateSubflowBoundary({
+			processId: "P",
+			parentNormalInputs: new Set(["a", "b"]),
+			parentOutputs: new Set([]),
+			boundaryMap: { a: "b" },
+			childOpenInputs: new Set(["b", "c"]),
+			childTerminals: new Set([]),
+		});
+		expect(diags.map((d) => d.code)).toEqual(["V032"]);
+	});
+
+	it("M6 — injective but non-surjective map (a child open input left unmapped) → V034 alone", () => {
+		const diags = validateSubflowBoundary({
+			processId: "P",
+			parentNormalInputs: new Set(["in"]),
+			parentOutputs: new Set(["out"]),
+			boundaryMap: { in: "x" },
+			childOpenInputs: new Set(["x", "y"]),
+			childTerminals: new Set(["out"]),
+		});
+		expect(diags.map((d) => d.code)).toEqual(["V034"]);
+	});
+
+	it("M7 — unmapped parent ID whose identity target is not a child boundary → V034 alone, not V030", () => {
+		const diags = validateSubflowBoundary({
+			processId: "P",
+			parentNormalInputs: new Set(["in", "extra"]),
+			parentOutputs: new Set(["out"]),
+			boundaryMap: { in: "x" },
+			childOpenInputs: new Set(["x"]),
+			childTerminals: new Set(["out"]),
+		});
+		expect(diags.map((d) => d.code)).toEqual(["V034"]);
+	});
+
 	it("M5 — dangling key in boundary map → V030", () => {
 		const diags = validateSubflowBoundary({
 			processId: "P",
@@ -606,6 +658,65 @@ describe("validateSubflowBoundary", () => {
 			childTerminals: new Set(["outgoing_parcel"]),
 		});
 		expect(diags.map((d) => d.code)).toEqual(["V033", "V033"]);
+	});
+
+	it("X1b — side crossing through the identity map, with no `boundary:` at all → V033 alone, with no V034", () => {
+		const diags = validateSubflowBoundary({
+			processId: "P",
+			parentNormalInputs: new Set(["a"]),
+			parentOutputs: new Set(["out"]),
+			boundaryMap: {},
+			childOpenInputs: new Set(["x"]),
+			childTerminals: new Set(["a", "out"]),
+		});
+		expect(diags.map((d) => d.code)).toEqual(["V033"]);
+	});
+
+	// With no `boundary:` entry for the ID, the side crossing comes from the
+	// identity map; "boundary maps" would send the reader looking for a map
+	// entry that does not exist.
+	it("V033 message names the identity match when the ID has no boundary: entry", () => {
+		const diags = validateSubflowBoundary({
+			processId: "P",
+			parentNormalInputs: new Set(["a"]),
+			parentOutputs: new Set(["b"]),
+			boundaryMap: {},
+			childOpenInputs: new Set(["b"]),
+			childTerminals: new Set(["a"]),
+		});
+		expect(diags.map((d) => d.message)).toEqual([
+			"input 'a' has no boundary: entry and matches child terminal 'a' by identity (side mismatch) on process 'P'",
+			"output 'b' has no boundary: entry and matches child open input 'b' by identity (side mismatch) on process 'P'",
+		]);
+	});
+
+	it("V033 message keeps naming the map when an explicit boundary: entry crosses sides", () => {
+		const diags = validateSubflowBoundary({
+			processId: "P",
+			parentNormalInputs: new Set(["order"]),
+			parentOutputs: new Set(["shipment"]),
+			boundaryMap: { order: "outgoing_parcel", shipment: "incoming_order" },
+			childOpenInputs: new Set(["incoming_order"]),
+			childTerminals: new Set(["outgoing_parcel"]),
+		});
+		expect(diags.map((d) => d.message)).toEqual([
+			"boundary maps input 'order' to terminal 'outgoing_parcel' (side mismatch) on process 'P'",
+			"boundary maps output 'shipment' to open input 'incoming_order' (side mismatch) on process 'P'",
+		]);
+	});
+
+	// An ID that names an Object.prototype member has no map entry: the
+	// effective map must not read the inherited function.
+	it("identity-maps a boundary ID named like an Object.prototype member", () => {
+		const diags = validateSubflowBoundary({
+			processId: "P",
+			parentNormalInputs: new Set(["constructor"]),
+			parentOutputs: new Set(["toString"]),
+			boundaryMap: {},
+			childOpenInputs: new Set(["constructor"]),
+			childTerminals: new Set(["toString"]),
+		});
+		expect(diags).toEqual([]);
 	});
 
 	it("X4 — swap map (parent 'a'→child 'b', parent 'b'→child 'a') → no errors", () => {
@@ -663,7 +774,7 @@ describe("validateSubflowBoundary", () => {
 		expect(diags.some((d) => d.code === "V034")).toBe(true);
 	});
 
-	// Every code this function can emit is an error per §16 — asserting that
+	// Every code this function can emit is an error per the diagnostic code table — asserting that
 	// over one input would only cover whichever code that input happens to
 	// produce, so each code gets an input that provokes it.
 	const severityCases: Array<{
@@ -767,7 +878,7 @@ describe("loadExtendsChain", () => {
 		expect(result.diagnostics.some((d) => d.code === "V027")).toBe(true);
 	});
 
-	// §16: one diagnostic per independent cycle, never just the first.
+	// the diagnostic code table: one diagnostic per independent cycle, never just the first.
 	it("reports both disjoint extends cycles, not only the first", () => {
 		const docs = makeLoad({
 			"/p/a.pfdsl": { frontmatter: { extends: ["./b.pfdsl", "./c.pfdsl"] } },
@@ -898,6 +1009,23 @@ describe("loadExtendsChain", () => {
 			"/p/main.pfdsl": { frontmatter: { extends: "/abs/path.yaml" } },
 		});
 		const result = loadExtendsChain("/p/main.pfdsl", docs);
+		expect(result.diagnostics).toHaveLength(1);
+		expect(result.diagnostics[0]!.code).toBe("V026");
+		expect(result.diagnostics[0]!.message).toContain("absolute");
+	});
+
+	it.each([
+		["a drive-qualified path", "C:\\share\\p.yaml"],
+		["a UNC share", "\\\\server\\share\\p.yaml"],
+	])("rejects %s in extends without reading it", (_label, ref) => {
+		const read: string[] = [];
+		const result = loadExtendsChain("/p/main.pfdsl", (path) => {
+			read.push(path);
+			return path === "/p/main.pfdsl"
+				? { frontmatter: { extends: ref } }
+				: { frontmatter: {} };
+		});
+		expect(read).toEqual(["/p/main.pfdsl"]);
 		expect(result.diagnostics).toHaveLength(1);
 		expect(result.diagnostics[0]!.code).toBe("V026");
 		expect(result.diagnostics[0]!.message).toContain("absolute");

@@ -1,4 +1,4 @@
-import { analyzeSource, format } from "@pfdsl/core";
+import { analyzeSource } from "@pfdsl/core";
 import { describe, expect, it } from "vitest";
 import {
 	analyzeDependencySnapshot,
@@ -34,7 +34,9 @@ describe.each(["\n", "\r\n"])("editor source coordinates with %j", (eol) => {
 			const source = prefix + body;
 			const model = analyzeSnapshot(source);
 			const ranges = findNodeOccurrenceRanges(model, source, id);
-			expect(ranges).toHaveLength(withFrontmatter ? 3 : 2);
+			expect(ranges.map(({ start }) => start.line)).toEqual(
+				withFrontmatter ? [3, 5, 6] : [1, 2],
+			);
 			for (const range of ranges) {
 				expect(source.slice(range.start.offset, range.end.offset)).toBe(token);
 				const line = source.split("\n")[range.start.line - 1]!;
@@ -53,12 +55,6 @@ describe.each(["\n", "\r\n"])("editor source coordinates with %j", (eol) => {
 				line: bodyLine,
 				column: source.split("\n")[bodyLine]!.indexOf(token),
 			});
-			// Core's formatter and body-relative AST stay on their existing contract.
-			const raw = analyzeSource(source);
-			expect(raw.document.statements[0]!.start.offset).toBe(0);
-			expect(
-				format(source).diagnostics.filter((d) => d.severity === "error"),
-			).toEqual([]);
 		});
 
 		it.each([
@@ -89,7 +85,7 @@ describe.each(["\n", "\r\n"])("editor source coordinates with %j", (eol) => {
 		});
 	});
 
-	it("preserves frontmatter diagnostics and document-wide zero ranges", () => {
+	it("points pipeline status warnings to the authored declaration", () => {
 		const source = [
 			"---",
 			"type: pipeline",
@@ -98,14 +94,23 @@ describe.each(["\n", "\r\n"])("editor source coordinates with %j", (eol) => {
 			'"成果😀" >> p -> "成果😀"',
 			"",
 		].join(eol);
-		const raw = analyzeSource(source);
+		const declaration = '"成果😀"';
+		const offset = source.indexOf(declaration);
+		const declarationRange = {
+			start: { line: 3, column: 12, offset },
+			end: {
+				line: 3,
+				column: 12 + declaration.length,
+				offset: offset + declaration.length,
+			},
+		};
 		const model = analyzeSnapshot(source);
-		expect(model.sourceMap).toEqual(raw.sourceMap);
-		expect(model.diagnostics.filter((d) => !/^[LP]\d+$/.test(d.code))).toEqual(
-			raw.diagnostics.filter((d) => !/^[LP]\d+$/.test(d.code)),
+		expect(
+			model.sourceMap.declarations.find((d) => d.id === "成果😀")?.range,
+		).toEqual(declarationRange);
+		expect(model.diagnostics.find((d) => d.code === "W007")?.range).toEqual(
+			declarationRange,
 		);
-		expect(model.diagnostics.some((d) => d.code === "V010")).toBe(true);
-		expect(model.diagnostics.some((d) => d.code === "W007")).toBe(true);
 	});
 });
 
@@ -119,14 +124,6 @@ it("retains raw YAML dependency coordinates after removing only the wrapper", ()
 		source.slice(diagnostic.range.start.offset, diagnostic.range.end.offset),
 	).toBe("2");
 	expect(diagnostic.range.start.line).toBe(2);
-});
-
-it.each(["ascii", "日本語"])("retains ordinary editor columns for %s", (id) => {
-	const source = `input >> p -> ${id}\n`;
-	const model = analyzeSnapshot(source);
-	const range = findNodeOccurrenceRanges(model, source, id)[0]!;
-	expect(range.start.column).toBe(source.indexOf(id) + 1);
-	expect(range.end.column).toBe(source.indexOf(id) + id.length + 1);
 });
 
 it.each([
@@ -191,5 +188,61 @@ it.each([
 	expect(diagnostic.range).toEqual({
 		start: { line: 5, column: 1, offset: start },
 		end: { line: 5, column: '"成果😀" >>? p'.length + 1, offset: end },
+	});
+});
+
+describe.each(["\n", "\r\n"])("located graph diagnostics with %j", (eol) => {
+	const prefix = ["---", "process:", "  orphan: { label: O }", "---", ""].join(
+		eol,
+	);
+	const body = [
+		'"成果😀" >> p -> b',
+		"b >> q -> c",
+		"c >> r -> b",
+		"s -> d",
+		"d >> t",
+		"x >>? w -> y",
+		"e >> u -> f",
+		"e >>? u",
+		"",
+	].join(eol);
+	const source = prefix + body;
+	const diagnostics = analyzeSnapshot(source).diagnostics;
+
+	it("highlights the edge, node or declaration responsible for each diagnostic", () => {
+		for (const [code, line, column, token] of [
+			["V001", 7, 6, "r -> b"],
+			["V002", 8, 1, "s"],
+			["V003", 9, 6, "t"],
+			["V010", 7, 6, "r -> b"],
+			["W008", 10, 7, "w"],
+			["V036", 12, 1, "e >>? u"],
+			["V020", 3, 3, "orphan"],
+		] as const) {
+			const matches = diagnostics.filter((d) => d.code === code);
+			expect(matches, code).toHaveLength(1);
+			const { start, end } = matches[0]!.range;
+			expect([start.line, start.column, end.line, end.column], code).toEqual([
+				line,
+				column,
+				line,
+				column + token.length,
+			]);
+			expect(source.slice(start.offset, end.offset), code).toBe(token);
+		}
+	});
+
+	it("leaves a graph diagnostic that fell back to the document start unconverted", () => {
+		const model = analyzeSource(source);
+		const zero = {
+			start: { line: 1, column: 1, offset: 0 },
+			end: { line: 1, column: 1, offset: 0 },
+		};
+		const fallback = { ...model.diagnostics[0]!, code: "V010", range: zero };
+		const adapted = snapshotCoordinates(
+			{ ...model, diagnostics: [fallback] },
+			source,
+		);
+		expect(adapted.diagnostics[0]!.range).toEqual(zero);
 	});
 });
