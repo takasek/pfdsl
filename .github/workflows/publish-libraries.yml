@@ -9,7 +9,9 @@ on:
 jobs:
   publish-core:
     runs-on: ubuntu-latest
-    # The npm trusted publisher requires this environment, whose deployment policy admits only release tags, so a workflow edited on a branch cannot publish.
+    # This environment's deployment policy, a GitHub setting this repository does not check, admits only v* and lib-v* tag refs.
+    # A workflow edited on a branch can still publish unless the npm trusted publisher is set on npmjs.com to require the environment, and this policy does not stop a rewritten workflow pushed as a matching tag.
+    # Details: "公開チェーン" in .pfdsl/pipeline.md.
     environment: npm-publish
     permissions:
       contents: read
@@ -55,7 +57,9 @@ jobs:
 
   publish-graphviz-exporter:
     runs-on: ubuntu-latest
-    # The npm trusted publisher requires this environment, whose deployment policy admits only release tags, so a workflow edited on a branch cannot publish.
+    # This environment's deployment policy, a GitHub setting this repository does not check, admits only v* and lib-v* tag refs.
+    # A workflow edited on a branch can still publish unless the npm trusted publisher is set on npmjs.com to require the environment, and this policy does not stop a rewritten workflow pushed as a matching tag.
+    # Details: "公開チェーン" in .pfdsl/pipeline.md.
     environment: npm-publish
     needs: publish-core
     permissions:
@@ -102,7 +106,9 @@ jobs:
 
   publish-preview-engine:
     runs-on: ubuntu-latest
-    # The npm trusted publisher requires this environment, whose deployment policy admits only release tags, so a workflow edited on a branch cannot publish.
+    # This environment's deployment policy, a GitHub setting this repository does not check, admits only v* and lib-v* tag refs.
+    # A workflow edited on a branch can still publish unless the npm trusted publisher is set on npmjs.com to require the environment, and this policy does not stop a rewritten workflow pushed as a matching tag.
+    # Details: "公開チェーン" in .pfdsl/pipeline.md.
     environment: npm-publish
     needs: [publish-core, publish-graphviz-exporter]
     permissions:
