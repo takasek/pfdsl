@@ -202,6 +202,8 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
+      - name: Build and test the Quick Look preview extension
+        run: bash packages/standalone/quicklook/build.sh
       - name: Test the macOS library and recover a native save failure in the document host
         run: |
           receipt="$(mktemp -d "$RUNNER_TEMP/pfdsl-save.XXXXXX")/receipt.json"

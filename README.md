@@ -70,6 +70,7 @@ Feature-by-feature syntax examples with rendered `.dot` and `.svg`: [docs/sample
 - **CLI** — `pfdsl check / fmt / render / diff` plus `graph` / `meta` / `status` command groups (`@pfdsl/cli`)
 - **GitHub Actions** — [reusable SVG generation workflow](docs/reusable-pfdsl-svg.md) for sibling `.svg` files, with automatic or manual runs and direct push or PR output
 - **VSCode extension** — syntax highlighting, diagnostics, hover, document formatter, live SVG preview (`@pfdsl/vscode-extension`)
+- **[Quick Look for macOS](#quick-look-for-macos)** — select a `.pfdsl` file in Finder and press Space to preview the diagram
 - **Claude Code skill** — syntax reference, CLI guidance, workflow for editing `.pfdsl` files (`.claude/skills/pfdsl/`); installable via `/plugin marketplace add takasek/pfdsl` + `/plugin install pfdsl@pfdsl`
 
 
@@ -157,6 +158,27 @@ Press `F5` in that window to launch an Extension Development Host with PFDSL loa
 - hover metadata for artifacts and processes (label, owner, status, tags, parts)
 - `Format Document` / `pfdsl.format`
 - `PFDSL: Open Preview to the Side` (`pfdsl.preview`) — live SVG, refreshes on edit
+
+## Quick Look for macOS
+
+Build the optional Finder extension on macOS 13 or later with Xcode Command Line Tools, Node.js 24 and the repository's pinned pnpm version.
+Run the following from the repository root.
+
+```sh
+make setup
+make quicklook
+```
+
+Move `PFDSL Quick Look.app` from `packages/standalone/quicklook/dist/` to your Applications folder and open it once.
+Keep the app there, even after closing the instructions.
+If Finder only shows an icon, enable PFDSL Quick Look in the Quick Look extensions list in System Settings.
+To uninstall, quit the app and move it to the Trash.
+
+Select [a sample](docs/samples/05-label-cjk.pfdsl) in Finder and press Space.
+Click the diagram to zoom in, scroll to explore it and click again to fit.
+The extension renders the selected UTF-8 file locally (up to 2 MiB), without the CLI or a prebuilt SVG.
+When the diagram references an external `extends` preset, a notice above the diagram explains that the preview skips the preset.
+If the diagram cannot be parsed, Quick Look shows the diagnostic and source text.
 
 ## Standalone desktop app
 
