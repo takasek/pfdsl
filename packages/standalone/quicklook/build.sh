@@ -18,17 +18,13 @@ xcrun swiftc -target "$target" -O -application-extension -parse-as-library \
     "$src/PreviewViewController.swift" -o "$extension/Contents/MacOS/Preview"
 xcrun swiftc -target "$target" -O "$src/main.swift" -o "$app/Contents/MacOS/PFDSLQuickLook"
 
-# The Graphviz module uses WebAssembly SIMD, which JavaScriptCore before macOS 26 only runs with its JIT.
-codesign --force --sign - --entitlements "$src/Extension.entitlements" "$extension"
-codesign --force --sign - --entitlements "$src/Sandbox.entitlements" "$app"
+for bundle in "$extension" "$app"; do
+    codesign --force --sign - --entitlements "$src/Sandbox.entitlements" "$bundle"
+done
 codesign --verify --deep --strict "$app"
 
 xcrun swiftc -target "$target" -parse-as-library "$src/PreviewViewController.swift" \
     "$src/PreviewTest.swift" -o "$src/dist/PreviewTest"
-# The test reads the repository, so it runs with the extension's entitlements except the sandbox.
-cp "$src/Extension.entitlements" "$src/dist/Test.entitlements"
-/usr/libexec/PlistBuddy -c "Delete :com.apple.security.app-sandbox" "$src/dist/Test.entitlements"
-codesign --force --sign - --entitlements "$src/dist/Test.entitlements" "$src/dist/PreviewTest"
 # An extension without the JIT entitlement gets no WebAssembly SIMD before macOS 26; newer systems must not hide that.
 JSC_useWasmSIMD=0 "$src/dist/PreviewTest"
 echo "Built $app"
