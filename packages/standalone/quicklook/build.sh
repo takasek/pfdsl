@@ -29,5 +29,6 @@ xcrun swiftc -target "$target" -parse-as-library "$src/PreviewViewController.swi
 cp "$src/Extension.entitlements" "$src/dist/Test.entitlements"
 /usr/libexec/PlistBuddy -c "Delete :com.apple.security.app-sandbox" "$src/dist/Test.entitlements"
 codesign --force --sign - --entitlements "$src/dist/Test.entitlements" "$src/dist/PreviewTest"
-"$src/dist/PreviewTest"
+# An extension without the JIT entitlement gets no WebAssembly SIMD before macOS 26; newer systems must not hide that.
+JSC_useWasmSIMD=0 "$src/dist/PreviewTest"
 echo "Built $app"

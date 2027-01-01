@@ -221,6 +221,9 @@ importers:
       esbuild:
         specifier: 0.27.7
         version: 0.27.7
+      graphviz-wasm-no-simd:
+        specifier: npm:@hpcc-js/wasm@2.30.0
+        version: '@hpcc-js/wasm@2.30.0'
       jsdom:
         specifier: ^24.0.0
         version: 24.1.3
@@ -693,6 +696,10 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@hpcc-js/wasm@2.30.0':
+    resolution: {integrity: sha512-Jn6Im/3Zx05l2FAlXkOhnBHpN+wGnu+UKSrPZeYSTd3e+nkeJZ4ZaG38NbItxA6Qa7NoN4aFpw/T96isncfIYQ==}
+    hasBin: true
 
   '@hpcc-js/wasm@2.33.5':
     resolution: {integrity: sha512-GTMkSsxWxTJIwL+Vm3N7gzyV1butjU45d1lS2D0SIq+CpLhImG+u3LcRoG3NW8jWWtSBNUyXn5x/jJU+R0NGGw==}
@@ -2655,6 +2662,10 @@ snapshots:
 
   '@esbuild/win32-x64@0.27.7':
     optional: true
+
+  '@hpcc-js/wasm@2.30.0':
+    dependencies:
+      yargs: 18.0.0
 
   '@hpcc-js/wasm@2.33.5':
     dependencies:
